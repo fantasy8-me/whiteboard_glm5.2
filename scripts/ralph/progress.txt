@@ -21,3 +21,18 @@
   - The four `src/*` barrels currently `export {}`; as real modules land, re-export them from the barrels so imports stay clean.
   - `npm run server` script is wired (points to `server/relay.mjs`) but the file doesn't exist yet — it lands in US-009.
 ---
+
+## 2026-06-27 - US-002
+- What was implemented: Infinite canvas rendering engine — viewport (pan/zoom), world<->screen transforms, DPR handling, rAF render loop with dirty flag, adaptive dot grid.
+- Files changed:
+  - src/canvas/viewport.ts (Viewport type, screenToWorld/worldToScreen, zoomAt with cursor anchor, clamp 0.1-10x)
+  - src/canvas/engine.ts (CanvasEngine: DPR sizing, rAF dirty loop, wheel-cursor zoom, pan via space/middle/left-drag, grid)
+  - src/canvas/index.ts (barrel re-exports)
+  - src/App.tsx (mounts CanvasEngine)
+- **Learnings for future iterations:**
+  - Transform model: `screen = world*zoom + offset`. Render applies `ctx.translate(offset).scale(zoom)` AFTER the DPR scale, so world renderers draw in world units. Hit-testing must go screen->world via `screenToWorld`.
+  - CanvasEngine exposes `setWorldRenderer(fn)` — US-003+ register element/selection/cursor drawing here; the engine handles viewport+grid+dpr. Don't add a second render loop.
+  - `engine.markDirty()` triggers a redraw next frame; call it after any viewport or data change. The loop skips work entirely when not dirty.
+  - Pan currently triggers on left-drag too. When drawing (US-005) and box-select (US-006) land, gate left-drag on the active tool / hit-test so it doesn't conflict with panning. Space-hold and middle-mouse pan should stay always-on.
+  - No `dev-browser` skill available in this session — interactive pan/zoom needs manual browser verification. Smoke-tested via dev server HTTP 200 + build success instead.
+---

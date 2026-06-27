@@ -1,4 +1,13 @@
 // Canvas rendering engine: viewport (pan/zoom), world<->screen transforms,
 // the requestAnimationFrame render loop, and element drawing.
-// Populated in US-002 and beyond.
-export {}
+export { CanvasEngine, type WorldRenderer } from './engine'
+export {
+  createViewport,
+  screenToWorld,
+  worldToScreen,
+  zoomAt,
+  clampZoom,
+  MIN_ZOOM,
+  MAX_ZOOM,
+  type Viewport,
+} from './viewport'
