@@ -5,6 +5,7 @@
 - Full-screen canvas: `index.css` zeroes margins on html/body/#root and sets 100vw/100vh with `overflow:hidden`. App renders a single full-viewport `<canvas>`.
 - devicePixelRatio handling: size the canvas backing store to `innerWidth*dpr`/`innerHeight*dpr`, set CSS size to innerWidth/innerHeight, and `ctx.setTransform(dpr,0,0,dpr,0,0)` so all drawing uses CSS pixels.
 - Narrowing WhiteboardElement: prefer `'x1' in el` to detect line/arrow; the `type` field is a multi-literal union so `===` guards are unreliable.
+- `Partial<WhiteboardElement>` distributes to a union of `Partial<each member>`; you cannot assign a member-unique field (e.g. `fontSize`) onto it. Build such patches as `Record<string, number>` then `as Partial<WhiteboardElement>`.
 - macOS note: `timeout` is NOT available (use `gtimeout` or background+sleep+kill). Keep this in mind when smoke-testing the dev server.
 
 ## 2026-06-27 - US-001
@@ -112,4 +113,23 @@
   - Resize clamps width/height to >=1 (no flip) for MVP simplicity. Lines resize by moving whichever endpoint handle is dragged.
   - Handles only render for single selection (`sel.size === 1`). Multi-selection shows selection boxes + move only.
   - US-008 (text) will reuse the same move/resize/delete machinery since text is just another element type; only creation+editing differs.
+---
+
+## 2026-06-27 - US-008
+- What was implemented: Text tool + double-click to create/edit text; textarea overlay editor; Esc/click-out(blur) to finish; empty new text removed; text element (text/fontSize/strokeColor) in Yjs; move/resize (resize scales fontSize)/delete like shapes.
+- Files changed:
+  - src/store/editing.ts (EditingStore + useEditing)
+  - src/store/textEditing.ts (createTextAt, commitText w/ canvas measureText, DEFAULT_FONT_SIZE=20)
+  - src/components/TextEditor.tsx (textarea overlay positioned via worldToScreen, screen-constant font = fontSize*zoom, subscribes to engine viewport changes)
+  - src/canvas/engine.ts (subscribeViewport/notifyViewport on pan+zoom)
+  - src/canvas/handles.ts (resizePatch scales fontSize for text on resize)
+  - src/store/interaction.ts (text tool -> createTextAt + editing; bail while editing)
+  - src/components/Toolbar.tsx (added text tool 't'), src/App.tsx (dblclick create/edit, TextEditor via refs, editing subscription, skip drawing element being edited)
+  - src/store/index.ts (exports)
+- **Learnings for future iterations:**
+  - Overlays (TextEditor) need engine+doc which are created async in the effect. Pattern: keep `engineRef`/`docRef` (useRef) + a `setReady` state; pass refs to overlay components; listeners read `ref.current` at event time so they can attach once.
+  - `Partial<WhiteboardElement>` distributes into a union of Partial<each member> — you CANNOT assign a field unique to one member (fontSize) onto it. Build patches as `Record<string, number>` then `as Partial<WhiteboardElement>`. Added to patterns.
+  - The world renderer skips drawing the element currently being edited (editingId) so the canvas text doesn't show through under the textarea. Selection box + handles also hidden for the editing element.
+  - TextEditor subscribes to `engine.subscribeViewport` to reposition on pan/zoom during editing. Engine now emits viewport changes from onWheel and pan onPointerMove.
+  - Delete/Backspace handler ignores events whose target is INPUT/TEXTAREA/contenteditable, so editing text + pressing Delete won't delete elements. Tool shortcuts (Toolbar) do the same guard.
 ---

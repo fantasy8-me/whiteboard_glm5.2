@@ -59,6 +59,10 @@ export class CanvasEngine {
 
   private worldRenderer: WorldRenderer = () => {}
 
+  // listeners notified when the viewport (pan/zoom) changes, so overlays
+  // (e.g. the text editor) can reposition.
+  private viewportSubs = new Set<() => void>()
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
     const ctx = canvas.getContext('2d')
@@ -87,6 +91,16 @@ export class CanvasEngine {
 
   markDirty(): void {
     this.dirty = true
+  }
+
+  /** Subscribe to viewport (pan/zoom) changes. Returns an unsub. */
+  subscribeViewport(cb: () => void): () => void {
+    this.viewportSubs.add(cb)
+    return () => this.viewportSubs.delete(cb)
+  }
+
+  private notifyViewport(): void {
+    this.viewportSubs.forEach((fn) => fn())
   }
 
   start(): void {
@@ -198,6 +212,7 @@ export class CanvasEngine {
     const nextZoom = this.vp.zoom * factor
     this.vp = zoomAt({ x: e.clientX, y: e.clientY }, nextZoom, this.vp)
     this.markDirty()
+    this.notifyViewport()
   }
 
   private onPointerDown = (e: PointerEvent): void => {
@@ -226,6 +241,7 @@ export class CanvasEngine {
         offsetY: this.vp.offsetY + dy,
       }
       this.markDirty()
+      this.notifyViewport()
       return
     }
     if (this.interacting && this.interaction) {

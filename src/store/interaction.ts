@@ -19,7 +19,9 @@ import {
   type WhiteboardElement,
 } from '../collab/elements'
 import type { WhiteboardDoc } from '../collab/yjsDoc'
+import { editingStore } from './editing'
 import { selectionStore } from './selection'
+import { createTextAt } from './textEditing'
 import { toolStore, type Tool } from './tool'
 
 const SHAPE_TOOLS: Tool[] = ['rectangle', 'ellipse', 'diamond']
@@ -53,12 +55,20 @@ export class InteractionController implements PointerInteraction {
   ) {}
 
   onDown(world: Point): void {
+    // While a text element is being edited, ignore canvas gestures.
+    if (editingStore.get()) return
     const tool = toolStore.get()
     this.start = world
     this.dragged = false
 
     if (tool === 'select') {
       this.beginSelect(world)
+    } else if (tool === 'text') {
+      // Click with the text tool creates a text box and enters edit mode.
+      const id = createTextAt(this.doc, world)
+      selectionStore.set([id])
+      editingStore.set(id, true)
+      this.mode = null
     } else if (DRAW_TOOLS.includes(tool)) {
       this.mode = 'draw'
       this.preview = this.makeElement(tool, world, world)

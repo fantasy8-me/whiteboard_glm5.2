@@ -83,10 +83,17 @@ export function resizePatch(
   // Clamp so width/height stay positive.
   if (nright <= nx) nright = nx + 1
   if (nbottom <= ny) nbottom = ny + 1
-  return {
+  const width = nright - nx
+  const height = nbottom - ny
+  const patch: Record<string, number> = {
     x: nx,
     y: ny,
-    width: nright - nx,
-    height: nbottom - ny,
+    width,
+    height,
   }
+  // Resizing a text element scales its font size with the height.
+  if (original.type === 'text' && original.height > 0) {
+    patch.fontSize = (original.fontSize * height) / original.height
+  }
+  return patch as Partial<WhiteboardElement>
 }
