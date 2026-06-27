@@ -11,6 +11,7 @@ import { screenToWorld } from './canvas/viewport'
 import { WhiteboardDoc } from './collab/yjsDoc'
 import { attachPersistence } from './collab/persistence'
 import { getRoomId } from './collab/room'
+import { attachSync } from './collab/sync'
 import { TextEditor } from './components/TextEditor'
 import { Toolbar } from './components/Toolbar'
 import { editingStore } from './store/editing'
@@ -32,6 +33,7 @@ function App() {
     let engine: CanvasEngine | null = null
     let doc: WhiteboardDoc | null = null
     let provider: { destroy: () => void } | null = null
+    let syncProvider: { destroy: () => void } | null = null
     let unsub: (() => void) | null = null
     let unsubSel: (() => void) | null = null
     let unsubTool: (() => void) | null = null
@@ -46,6 +48,9 @@ function App() {
       provider = persistence.provider
       await persistence.whenSynced
       if (destroyed) return
+
+      // Connect to the relay for real-time multi-user sync (auto-reconnects).
+      syncProvider = attachSync(doc, roomId)
 
       if (doc.snapshot().size === 0) {
         doc.seedTestElement()
@@ -140,6 +145,7 @@ function App() {
       unsubTool?.()
       unsubEdit?.()
       engine?.stop()
+      syncProvider?.destroy()
       provider?.destroy()
       doc?.ydoc.destroy()
     }

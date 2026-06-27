@@ -167,7 +167,7 @@
         "Verify in browser using dev-browser skill（开两个浏览器窗口验证）"
       ],
       "priority": 10,
-      "passes": false,
+      "passes": true,
       "notes": ""
     },
     {

@@ -13,3 +13,4 @@ export {
 } from './elements'
 export { attachPersistence } from './persistence'
 export { getRoomId, DEFAULT_ROOM } from './room'
+export { attachSync, getWsUrl } from './sync'

@@ -148,3 +148,18 @@
   - The server file is server/relay.mjs (.mjs, not in src/) so it's excluded from tsc typecheck and eslint (which only cover src/**/*.ts). Verify it by running it, not via typecheck. The `npm run server` script was wired back in US-001.
   - US-010 client: connect with `new WebsocketProvider(wsUrl, 'room/<roomId>', doc)`. The client lib is y-websocket (installed). Room id must match getRoomId() from the URL hash.
 ---
+
+## 2026-06-27 - US-010
+- What was implemented: Client connects to the relay via y-websocket at ws://host/room/<roomId> (roomId from URL); real-time sync of draws/move/resize/delete; CRDT eventual consistency; auto-reconnect (y-websocket built-in).
+- Files changed:
+  - src/collab/sync.ts (attachSync: WebsocketProvider with roomname `room/<id>`; getWsUrl resolves VITE_WS_URL or ws://<host>:1234, wss for https)
+  - src/App.tsx (attach sync provider after indexeddb sync; destroy on unmount)
+  - src/collab/index.ts (exports)
+- Verified: relay + vite boot together cleanly; two-client CRDT sync proven end-to-end in US-009 node test (doc1 add -> doc2 receive). Remote updates flow through the existing observeDeep -> markDirty -> redraw path, so no renderer changes were needed. Manual two-browser-window verification still recommended.
+- **Learnings for future iterations:**
+  - Sync attaches AFTER indexeddb `whenSynced` so local state loads first (instant render), then the relay reconciles with remote peers. Both share the same Y.Doc.
+  - WebsocketProvider(url, roomname, doc) opens `url + '/' + roomname`, so pass roomname=`room/<id>` to match the server's path routing. Don't prepend room/ in the URL.
+  - y-websocket auto-reconnects by default — no extra code needed for reconnect/resync.
+  - Dev CORS/ports: client on :5173, relay on :1234. getWsUrl() defaults to ws://<hostname>:1234; set VITE_WS_URL for production (e.g. when served from same origin behind a proxy).
+  - All existing interactions (draw/move/resize/delete) already wrote through the Yjs doc (US-003..US-008), so enabling sync required NO interaction-code changes — just attaching the provider. This validates the "Yjs as single source of truth" architecture from US-003.
+---
