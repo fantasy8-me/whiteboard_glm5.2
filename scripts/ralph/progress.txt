@@ -1,9 +1,10 @@
 ## Codebase Patterns
-- Stack: Vite 6 + React 18 + TypeScript (strict). Build/dev via `npm run dev`, typecheck via `npm run typecheck` (tsc --noEmit), lint via `npm run lint` (flat ESLint config).
+- Stack: Vite 6 + React 18 + TypeScript (strict). dev: `npm run dev`; typecheck: `npm run typecheck` (== `tsc --noEmit -p tsconfig.app.json`); lint: `npm run lint`; authoritative build: `npm run build` (tsc -b). NOTE: bare `tsc --noEmit` is a no-op here.
 - Branch workflow: work on `ralph/online-whiteboard-mvp` (created from `main`). One story per iteration, one commit per story: `feat: [Story ID] - [Story Title]`.
 - Directory layout (required by PRD): `src/components` (React UI), `src/canvas` (rendering engine / viewport), `src/collab` (Yjs + websocket + indexeddb), `src/store` (app state). Each dir has an `index.ts` barrel — keep them updated as modules are added.
 - Full-screen canvas: `index.css` zeroes margins on html/body/#root and sets 100vw/100vh with `overflow:hidden`. App renders a single full-viewport `<canvas>`.
 - devicePixelRatio handling: size the canvas backing store to `innerWidth*dpr`/`innerHeight*dpr`, set CSS size to innerWidth/innerHeight, and `ctx.setTransform(dpr,0,0,dpr,0,0)` so all drawing uses CSS pixels.
+- Narrowing WhiteboardElement: prefer `'x1' in el` to detect line/arrow; the `type` field is a multi-literal union so `===` guards are unreliable.
 - macOS note: `timeout` is NOT available (use `gtimeout` or background+sleep+kill). Keep this in mind when smoke-testing the dev server.
 
 ## 2026-06-27 - US-001
@@ -63,4 +64,20 @@
   - Seeding the test element is gated on `snapshot().size === 0` AFTER indexeddb sync, so a restored room shows saved content, not a duplicate seed. Future stories should not add seed elements unconditionally.
   - IndexedDB DB name = `whiteboard-<roomId>` — this is what isolates rooms locally. The websocket room (US-009/010) should use the same roomId.
   - Order matters: create doc -> attach persistence -> await whenSynced -> (seed) -> start engine -> subscribe. y-websocket (US-010) attaches after persistence; both share the same Y.Doc.
+---
+
+## 2026-06-27 - US-005
+- What was implemented: Toolbar (select/rect/ellipse/diamond/line/arrow) with keyboard shortcuts; drag-to-draw shapes & lines into Yjs; live preview; arrow head; default style (black/transparent/2px); auto-switch back to select after draw.
+- Files changed:
+  - src/store/tool.ts (Tool type + external ToolStore + useTool hook via useSyncExternalStore)
+  - src/store/interaction.ts (DrawController: PointerInteraction, preview element, commit on up, auto-select)
+  - src/canvas/engine.ts (rewrote input: pan = space/middle only; left-drag delegates to PointerInteraction in world coords)
+  - src/components/Toolbar.tsx, src/store/index.ts, src/collab/elements.ts (genId), src/App.tsx (wire controller + preview render + Toolbar)
+  - package.json (FIX: typecheck script was a no-op because root tsconfig has files:[] + references; changed to `tsc --noEmit -p tsconfig.app.json`)
+- **Learnings for future iterations:**
+  - **CRITICAL**: `tsc --noEmit` with no `-p` reads tsconfig.json which has `files:[]` + references and checks NOTHING. Always use `tsc --noEmit -p tsconfig.app.json` (now the typecheck script). `npm run build` (tsc -b) is the authoritative check — if build fails, typecheck was lying. Updated the Codebase Patterns section accordingly.
+  - Pan is now space-hold / middle-mouse ONLY (left-drag pan removed). Left-drag goes to the registered PointerInteraction. US-006 box-select will plug into the same interaction slot when tool==='select'.
+  - The interaction is a single slot: `engine.setInteraction(handler)`. DrawController handles shape tools; when tool==='select' it no-ops (US-006 will branch to selection). Keep ONE controller that branches on tool rather than swapping controllers.
+  - In-progress elements live as `DrawController.preview` (NOT in Yjs) and are drawn by the world renderer alongside the doc snapshot. Commit happens on pointerup via `doc.add(el)`.
+  - Narrowing the WhiteboardElement union: use `'x1' in el` to detect line/arrow (their type field is a multi-literal union; `===` guards are flaky). Added to patterns.
 ---

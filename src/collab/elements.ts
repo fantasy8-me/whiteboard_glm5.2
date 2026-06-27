@@ -53,6 +53,14 @@ export const DEFAULT_STROKE = '#1e1e1e'
 export const DEFAULT_FILL = 'transparent'
 export const DEFAULT_STROKE_WIDTH = 2
 
+/** Generate a unique element id. */
+export function genId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID()
+  }
+  return `el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
 /** Field list per geometry kind, used when reading/writing a Y.Map element. */
 export type ElementField =
   | 'id'

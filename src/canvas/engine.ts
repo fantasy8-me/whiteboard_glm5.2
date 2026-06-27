@@ -15,6 +15,22 @@ export type WorldRenderer = (
   vp: Viewport,
 ) => void
 
+export interface Point {
+  x: number
+  y: number
+}
+
+/**
+ * Left-button pointer interaction (drawing, box-select, moving). The engine
+ * converts screen coords to world coords before calling these. Pan is handled
+ * separately by the engine (space-hold / middle mouse) and never reaches here.
+ */
+export interface PointerInteraction {
+  onDown(world: Point, e: PointerEvent): void
+  onMove(world: Point, e: PointerEvent): void
+  onUp(world: Point, e: PointerEvent): void
+}
+
 /**
  * CanvasEngine owns the <canvas>, the viewport (pan/zoom), input handling, and
  * the requestAnimationFrame render loop with a dirty flag so we never redraw
@@ -32,12 +48,15 @@ export class CanvasEngine {
   private rafId = 0
   private running = false
 
-  // pan state
+  // pan state (space-hold or middle mouse only)
   private panning = false
   private lastPan = { x: 0, y: 0 }
   private spaceHeld = false
 
-  // pluggable world-content renderer (elements, cursors, selection, ...)
+  // left-button interaction state
+  private interaction: PointerInteraction | null = null
+  private interacting = false
+
   private worldRenderer: WorldRenderer = () => {}
 
   constructor(canvas: HTMLCanvasElement) {
@@ -47,17 +66,20 @@ export class CanvasEngine {
     this.ctx = ctx
   }
 
-  /** Register the world-content renderer. */
   setWorldRenderer(fn: WorldRenderer): void {
     this.worldRenderer = fn
     this.markDirty()
+  }
+
+  /** Register the left-button interaction handler (drawing / selection). */
+  setInteraction(handler: PointerInteraction | null): void {
+    this.interaction = handler
   }
 
   getViewport(): Viewport {
     return this.vp
   }
 
-  /** Replace the viewport (e.g. from external state) and redraw. */
   setViewport(vp: Viewport): void {
     this.vp = vp
     this.markDirty()
@@ -108,8 +130,6 @@ export class CanvasEngine {
 
   private render(): void {
     const ctx = this.ctx
-    // Reset to DPR scale, then apply viewport transform so world drawing uses
-    // world units directly.
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, this.cssWidth, this.cssHeight)
@@ -122,23 +142,20 @@ export class CanvasEngine {
     ctx.restore()
   }
 
-  /** A world-space dot grid that adapts its spacing to the zoom level. */
   private drawGrid(ctx: CanvasRenderingContext2D): void {
-    const baseStep = 40 // world units between major dots
-    // Visible world bounds.
+    const baseStep = 40
     const tl = screenToWorld({ x: 0, y: 0 }, this.vp)
     const br = screenToWorld(
       { x: this.cssWidth, y: this.cssHeight },
       this.vp,
     )
-    // Keep dot spacing visually stable: step grows when zoomed out.
     let step = baseStep
     while (step * this.vp.zoom < 8) step *= 2
     while (step * this.vp.zoom > 80) step /= 2
 
     const startX = Math.floor(tl.x / step) * step
     const startY = Math.floor(tl.y / step) * step
-    const dotRadius = Math.max(0.5, 1 / this.vp.zoom) // constant screen size
+    const dotRadius = Math.max(0.5, 1 / this.vp.zoom)
     ctx.fillStyle = '#e2e2e2'
     for (let x = startX; x <= br.x; x += step) {
       for (let y = startY; y <= br.y; y += step) {
@@ -183,41 +200,53 @@ export class CanvasEngine {
     this.markDirty()
   }
 
-  /** Pan when: space held, or middle mouse button, or left-drag on empty. */
-  private isPanningStart(e: PointerEvent): boolean {
-    if (this.spaceHeld) return true
-    if (e.button === 1) return true // middle
-    // Left button on empty canvas pans (no elements/tools yet; later stories
-    // gate this on the active tool / hit-test result).
-    if (e.button === 0) return true
-    return false
-  }
-
   private onPointerDown = (e: PointerEvent): void => {
-    if (!this.isPanningStart(e)) return
-    this.panning = true
-    this.lastPan = { x: e.clientX, y: e.clientY }
-    this.canvas.style.cursor = 'grabbing'
+    // Pan takes priority: space-held (any button) or middle mouse.
+    if (this.spaceHeld || e.button === 1) {
+      this.panning = true
+      this.lastPan = { x: e.clientX, y: e.clientY }
+      this.canvas.style.cursor = 'grabbing'
+      return
+    }
+    // Left button -> delegate to the registered interaction.
+    if (e.button === 0 && this.interaction) {
+      this.interacting = true
+      this.interaction.onDown(this.toWorld(e), e)
+    }
   }
 
   private onPointerMove = (e: PointerEvent): void => {
-    if (!this.panning) return
-    const dx = e.clientX - this.lastPan.x
-    const dy = e.clientY - this.lastPan.y
-    this.lastPan = { x: e.clientX, y: e.clientY }
-    this.vp = {
-      ...this.vp,
-      offsetX: this.vp.offsetX + dx,
-      offsetY: this.vp.offsetY + dy,
+    if (this.panning) {
+      const dx = e.clientX - this.lastPan.x
+      const dy = e.clientY - this.lastPan.y
+      this.lastPan = { x: e.clientX, y: e.clientY }
+      this.vp = {
+        ...this.vp,
+        offsetX: this.vp.offsetX + dx,
+        offsetY: this.vp.offsetY + dy,
+      }
+      this.markDirty()
+      return
     }
-    this.markDirty()
+    if (this.interacting && this.interaction) {
+      this.interaction.onMove(this.toWorld(e), e)
+    }
   }
 
-  private onPointerUp = (): void => {
+  private onPointerUp = (e: PointerEvent): void => {
     if (this.panning) {
       this.panning = false
       this.canvas.style.cursor = this.spaceHeld ? 'grab' : 'default'
+      return
     }
+    if (this.interacting && this.interaction) {
+      this.interacting = false
+      this.interaction.onUp(this.toWorld(e), e)
+    }
+  }
+
+  private toWorld(e: PointerEvent): Point {
+    return screenToWorld({ x: e.clientX, y: e.clientY }, this.vp)
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {

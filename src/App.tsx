@@ -4,6 +4,8 @@ import { drawElement } from './canvas/elementRenderer'
 import { WhiteboardDoc } from './collab/yjsDoc'
 import { attachPersistence } from './collab/persistence'
 import { getRoomId } from './collab/room'
+import { DrawController } from './store/interaction'
+import { Toolbar } from './components/Toolbar'
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -22,24 +24,23 @@ function App() {
     void (async () => {
       doc = new WhiteboardDoc()
 
-      // Persist + restore from IndexedDB by room id.
       const persistence = attachPersistence(doc, roomId)
       provider = persistence.provider
       await persistence.whenSynced
       if (destroyed) return
 
-      // Only seed the pipeline-test element into an actually empty room, so a
-      // restored room shows its saved content instead.
       if (doc.snapshot().size === 0) {
         doc.seedTestElement()
       }
 
       engine = new CanvasEngine(canvas)
+      const draw = new DrawController(doc, engine)
+      engine.setInteraction(draw)
       engine.setWorldRenderer((ctx) => {
         doc!.snapshot().forEach((el) => drawElement(ctx, el))
+        if (draw.preview) drawElement(ctx, draw.preview)
       })
       engine.start()
-      // Redraw once restored content is in the doc.
       engine.markDirty()
 
       unsub = doc.subscribe(() => engine!.markDirty())
@@ -55,10 +56,13 @@ function App() {
   }, [])
 
   return (
-    <canvas
-      ref={canvasRef}
-      style={{ display: 'block', width: '100vw', height: '100vh' }}
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        style={{ display: 'block', width: '100vw', height: '100vh' }}
+      />
+      <Toolbar />
+    </>
   )
 }
 
