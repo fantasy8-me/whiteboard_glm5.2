@@ -4,6 +4,7 @@ import type {
   TextElement,
   WhiteboardElement,
 } from '../collab/elements'
+import { elementBounds, type WorldRect } from './hitTest'
 
 /**
  * Draw a single element. The ctx already has the viewport transform applied,
@@ -140,4 +141,40 @@ function drawText(
   lines.forEach((line, i) => {
     ctx.fillText(line, el.x, el.y + i * el.fontSize * 1.2)
   })
+}
+
+/**
+ * Blue dashed selection border around an element's bounds. Sizes (padding,
+ * line width, dash) are divided by zoom so they stay visually constant on
+ * screen despite the world-space transform.
+ */
+export function drawSelectionBox(
+  ctx: CanvasRenderingContext2D,
+  el: WhiteboardElement,
+  zoom: number,
+): void {
+  const b = elementBounds(el)
+  const pad = 6 / zoom
+  ctx.save()
+  ctx.lineWidth = 1.5 / zoom
+  ctx.strokeStyle = '#1971c2'
+  ctx.setLineDash([6 / zoom, 4 / zoom])
+  ctx.strokeRect(b.x - pad, b.y - pad, b.width + pad * 2, b.height + pad * 2)
+  ctx.restore()
+}
+
+/** Dashed marquee rectangle for box-selection. */
+export function drawMarquee(
+  ctx: CanvasRenderingContext2D,
+  r: WorldRect,
+  zoom: number,
+): void {
+  ctx.save()
+  ctx.lineWidth = 1.5 / zoom
+  ctx.strokeStyle = '#1971c2'
+  ctx.fillStyle = 'rgba(25,113,194,0.08)'
+  ctx.setLineDash([6 / zoom, 4 / zoom])
+  ctx.fillRect(r.x, r.y, r.width, r.height)
+  ctx.strokeRect(r.x, r.y, r.width, r.height)
+  ctx.restore()
 }

@@ -81,3 +81,20 @@
   - In-progress elements live as `DrawController.preview` (NOT in Yjs) and are drawn by the world renderer alongside the doc snapshot. Commit happens on pointerup via `doc.add(el)`.
   - Narrowing the WhiteboardElement union: use `'x1' in el` to detect line/arrow (their type field is a multi-literal union; `===` guards are flaky). Added to patterns.
 ---
+
+## 2026-06-27 - US-006
+- What was implemented: Click-to-select (blue dashed border), click empty to deselect, marquee box-select (multi), Delete/Backspace removes selected from Yjs, world-space hit testing for all element types.
+- Files changed:
+  - src/store/selection.ts (SelectionStore external store + useSelection hook)
+  - src/canvas/hitTest.ts (hitTestPoint per type w/ tolerance, hitTestTopmost, elementBounds, intersectsRect)
+  - src/store/interaction.ts (renamed DrawController->InteractionController: branches on tool; select mode does click-select + marquee; draw mode unchanged)
+  - src/canvas/elementRenderer.ts (drawSelectionBox, drawMarquee; screen-constant sizes via /zoom)
+  - src/App.tsx (selection+marquee rendering, selection/tool subscriptions -> markDirty, Delete/Backspace handler)
+  - src/store/index.ts (exports)
+- **Learnings for future iterations:**
+  - Map.values() returns a MapIterator with NO array methods (no .filter/.map). Always `Array.from(map.values())` first. Added to gotchas.
+  - Captured `let` vars aren't narrowed inside nested arrow closures (TS widens them back). When a key/click handler needs the async-created `doc`/`engine`, alias to a `const` after the null guard: `const d = doc; if (!d) return; d.remove(...)`.
+  - Selection + tool stores are external stores; App subscribes them to `engine.markDirty()` so any selection/tool change redraws. New interactive state stores should follow the same pattern.
+  - Hit-test tolerance = `6 / zoom` (screen px -> world) so hit areas stay visually constant. elementBounds() gives the bbox used for both selection box and box-select intersection.
+  - US-007 (move/resize) will plug into InteractionController select mode: on down-if-hit, capture the hit element(s) and start a move gesture instead of just selecting. The `start` point and `dragged` flag are already in place.
+---

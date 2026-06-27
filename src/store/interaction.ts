@@ -1,27 +1,40 @@
 import type { CanvasEngine, Point, PointerInteraction } from '../canvas/engine'
 import {
+  hitTestTopmost,
+  intersectsRect,
+  type WorldRect,
+} from '../canvas/hitTest'
+import {
   DEFAULT_FILL,
   DEFAULT_STROKE,
   DEFAULT_STROKE_WIDTH,
   genId,
-  type ShapeElement,
   type LineElement,
+  type ShapeElement,
   type WhiteboardElement,
 } from '../collab/elements'
 import type { WhiteboardDoc } from '../collab/yjsDoc'
+import { selectionStore } from './selection'
 import { toolStore, type Tool } from './tool'
 
 const SHAPE_TOOLS: Tool[] = ['rectangle', 'ellipse', 'diamond']
 const LINE_TOOLS: Tool[] = ['line', 'arrow']
+const DRAW_TOOLS: Tool[] = [...SHAPE_TOOLS, ...LINE_TOOLS]
+
+type Mode = 'draw' | 'select' | null
 
 /**
- * Handles left-button pointer gestures: drawing shapes/lines. The in-progress
- * element is kept as a preview (not in the Yjs doc) and committed on pointerup.
- * After a successful draw the tool auto-switches back to 'select'.
+ * Unified left-button interaction: drawing for shape/line tools, and click
+ * select / marquee box-select for the select tool. The in-progress draw
+ * element and the marquee rect are exposed for the renderer to draw as previews.
  */
-export class DrawController implements PointerInteraction {
+export class InteractionController implements PointerInteraction {
   private start: Point | null = null
+  private mode: Mode = null
+  private dragged = false
+
   preview: WhiteboardElement | null = null
+  marquee: WorldRect | null = null
 
   constructor(
     private doc: WhiteboardDoc,
@@ -30,42 +43,79 @@ export class DrawController implements PointerInteraction {
 
   onDown(world: Point): void {
     const tool = toolStore.get()
-    if (![...SHAPE_TOOLS, ...LINE_TOOLS].includes(tool)) return
     this.start = world
-    this.preview = this.makeElement(tool, world, world)
-    this.engine.markDirty()
+    this.dragged = false
+
+    if (tool === 'select') {
+      this.mode = 'select'
+      const hit = this.hitAt(world)
+      if (hit) {
+        selectionStore.set([hit.id])
+      }
+      // else: wait to see if this becomes a marquee drag
+    } else if (DRAW_TOOLS.includes(tool)) {
+      this.mode = 'draw'
+      this.preview = this.makeElement(tool, world, world)
+      this.engine.markDirty()
+    }
   }
 
   onMove(world: Point): void {
-    if (!this.start) return
-    const tool = toolStore.get()
-    this.preview = this.makeElement(tool, this.start, world)
-    this.engine.markDirty()
+    if (!this.start || !this.mode) return
+    const dx = world.x - this.start.x
+    const dy = world.y - this.start.y
+    if (!this.dragged && Math.hypot(dx, dy) > 2) this.dragged = true
+
+    if (this.mode === 'draw') {
+      this.preview = this.makeElement(toolStore.get(), this.start, world)
+      this.engine.markDirty()
+    } else if (this.mode === 'select' && this.dragged) {
+      this.marquee = normRect(this.start, world)
+      this.engine.markDirty()
+    }
   }
 
   onUp(world: Point): void {
-    if (!this.start) {
-      this.preview = null
-      return
+    if (this.mode === 'draw') {
+      const tool = toolStore.get()
+      const el = this.makeElement(tool, this.start ?? world, world)
+      if (this.isSignificant(el)) {
+        this.doc.add(el)
+        toolStore.set('select')
+      }
+    } else if (this.mode === 'select') {
+      if (this.dragged && this.marquee) {
+        const ids = Array.from(this.doc.snapshot().values())
+          .filter((el) => intersectsRect(el, this.marquee!))
+          .map((el) => el.id)
+        selectionStore.set(ids)
+      } else {
+        // Plain click: deselect if it landed on empty space.
+        const hit = this.hitAt(world)
+        if (!hit) selectionStore.clear()
+      }
     }
-    const tool = toolStore.get()
-    const el = this.makeElement(tool, this.start, world)
-    this.start = null
-    this.preview = null
 
-    if (this.isSignificant(el)) {
-      this.doc.add(el)
-      // Auto-switch back to the select tool after drawing.
-      toolStore.set('select')
-    }
+    this.start = null
+    this.mode = null
+    this.marquee = null
+    this.preview = null
     this.engine.markDirty()
+  }
+
+  private hitAt(world: Point): WhiteboardElement | null {
+    const els = Array.from(this.doc.snapshot().values())
+    return hitTestTopmost(els, world, this.tolerance())
+  }
+
+  private tolerance(): number {
+    // ~6 screen px, converted to world units so hit areas stay visually stable.
+    return 6 / this.engine.getViewport().zoom
   }
 
   private isSignificant(el: WhiteboardElement): boolean {
     if ('x1' in el) {
-      const dx = el.x2 - el.x1
-      const dy = el.y2 - el.y1
-      return Math.hypot(dx, dy) >= 2
+      return Math.hypot(el.x2 - el.x1, el.y2 - el.y1) >= 2
     }
     return el.width >= 2 && el.height >= 2
   }
@@ -73,24 +123,19 @@ export class DrawController implements PointerInteraction {
   private makeElement(tool: Tool, a: Point, b: Point): WhiteboardElement {
     const id = this.preview?.id ?? genId()
     if (SHAPE_TOOLS.includes(tool)) {
-      const x = Math.min(a.x, b.x)
-      const y = Math.min(a.y, b.y)
-      const width = Math.abs(b.x - a.x)
-      const height = Math.abs(b.y - a.y)
       const shape: ShapeElement = {
         id,
         type: tool as ShapeElement['type'],
-        x,
-        y,
-        width,
-        height,
+        x: Math.min(a.x, b.x),
+        y: Math.min(a.y, b.y),
+        width: Math.abs(b.x - a.x),
+        height: Math.abs(b.y - a.y),
         strokeColor: DEFAULT_STROKE,
         fillColor: DEFAULT_FILL,
         strokeWidth: DEFAULT_STROKE_WIDTH,
       }
       return shape
     }
-    // line / arrow
     const line: LineElement = {
       id,
       type: tool as LineElement['type'],
@@ -103,5 +148,14 @@ export class DrawController implements PointerInteraction {
       strokeWidth: DEFAULT_STROKE_WIDTH,
     }
     return line
+  }
+}
+
+function normRect(a: Point, b: Point): WorldRect {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(b.x - a.x),
+    height: Math.abs(b.y - a.y),
   }
 }
