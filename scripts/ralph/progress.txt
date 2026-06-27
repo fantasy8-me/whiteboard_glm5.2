@@ -1,0 +1,23 @@
+## Codebase Patterns
+- Stack: Vite 6 + React 18 + TypeScript (strict). Build/dev via `npm run dev`, typecheck via `npm run typecheck` (tsc --noEmit), lint via `npm run lint` (flat ESLint config).
+- Branch workflow: work on `ralph/online-whiteboard-mvp` (created from `main`). One story per iteration, one commit per story: `feat: [Story ID] - [Story Title]`.
+- Directory layout (required by PRD): `src/components` (React UI), `src/canvas` (rendering engine / viewport), `src/collab` (Yjs + websocket + indexeddb), `src/store` (app state). Each dir has an `index.ts` barrel — keep them updated as modules are added.
+- Full-screen canvas: `index.css` zeroes margins on html/body/#root and sets 100vw/100vh with `overflow:hidden`. App renders a single full-viewport `<canvas>`.
+- devicePixelRatio handling: size the canvas backing store to `innerWidth*dpr`/`innerHeight*dpr`, set CSS size to innerWidth/innerHeight, and `ctx.setTransform(dpr,0,0,dpr,0,0)` so all drawing uses CSS pixels.
+- macOS note: `timeout` is NOT available (use `gtimeout` or background+sleep+kill). Keep this in mind when smoke-testing the dev server.
+
+## 2026-06-27 - US-001
+- What was implemented: Project scaffolding — Vite + React + TypeScript with ESLint, fullscreen blank canvas app, required directory structure.
+- Files changed:
+  - package.json (scripts: dev/build/preview/typecheck/lint/server, React+TS+ESLint deps)
+  - vite.config.ts, tsconfig.json, tsconfig.app.json, tsconfig.node.json
+  - eslint.config.js (flat config), .gitignore, index.html
+  - src/main.tsx, src/App.tsx (fullscreen DPR-aware canvas), src/index.css, src/vite-env.d.ts
+  - src/components/index.ts, src/canvas/index.ts, src/collab/index.ts, src/store/index.ts (barrels)
+  - scripts/ralph/prd.json (US-001 passes:true), scripts/ralph/progress.txt (created)
+- **Learnings for future iterations:**
+  - `npm run typecheck` and `npm run lint` are the gatekeepers — both must be clean before committing.
+  - App.tsx already contains a DPR-aware fullscreen canvas setup; US-002 should replace the inline resize/fill logic with the real viewport/render engine rather than starting fresh.
+  - The four `src/*` barrels currently `export {}`; as real modules land, re-export them from the barrels so imports stay clean.
+  - `npm run server` script is wired (points to `server/relay.mjs`) but the file doesn't exist yet — it lands in US-009.
+---
