@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { CanvasEngine } from './canvas/engine'
 import { drawElement } from './canvas/elementRenderer'
 import { WhiteboardDoc } from './collab/yjsDoc'
+import { attachPersistence } from './collab/persistence'
+import { getRoomId } from './collab/room'
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -9,22 +11,46 @@ function App() {
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    let destroyed = false
+    let engine: CanvasEngine | null = null
+    let doc: WhiteboardDoc | null = null
+    let provider: { destroy: () => void } | null = null
+    let unsub: (() => void) | null = null
 
-    const doc = new WhiteboardDoc()
-    doc.seedTestElement()
+    const roomId = getRoomId()
 
-    const engine = new CanvasEngine(canvas)
-    engine.setWorldRenderer((ctx) => {
-      doc.snapshot().forEach((el) => drawElement(ctx, el))
-    })
-    engine.start()
+    void (async () => {
+      doc = new WhiteboardDoc()
 
-    const unsub = doc.subscribe(() => engine.markDirty())
+      // Persist + restore from IndexedDB by room id.
+      const persistence = attachPersistence(doc, roomId)
+      provider = persistence.provider
+      await persistence.whenSynced
+      if (destroyed) return
+
+      // Only seed the pipeline-test element into an actually empty room, so a
+      // restored room shows its saved content instead.
+      if (doc.snapshot().size === 0) {
+        doc.seedTestElement()
+      }
+
+      engine = new CanvasEngine(canvas)
+      engine.setWorldRenderer((ctx) => {
+        doc!.snapshot().forEach((el) => drawElement(ctx, el))
+      })
+      engine.start()
+      // Redraw once restored content is in the doc.
+      engine.markDirty()
+
+      unsub = doc.subscribe(() => engine!.markDirty())
+    })()
 
     return () => {
-      unsub()
-      engine.stop()
-      doc.ydoc.destroy()
+      destroyed = true
+      unsub?.()
+      engine?.stop()
+      provider?.destroy()
+      doc?.ydoc.destroy()
     }
   }, [])
 

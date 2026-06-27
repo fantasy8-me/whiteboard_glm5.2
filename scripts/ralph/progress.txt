@@ -51,3 +51,16 @@
   - Renderer reads via `doc.snapshot()` each frame (iterates Y.Map). Fine for MVP element counts; revisit if perf matters.
   - The world renderer registered in App currently just iterates the snapshot and calls drawElement. Selection highlights (US-006), cursors (US-011), and edit overlays will also draw inside this renderer — keep it composable.
 ---
+
+## 2026-06-27 - US-004
+- What was implemented: y-indexeddb persistence per room id; restore on refresh; room id from URL hash (default 'local'); room isolation via per-room DB name.
+- Files changed:
+  - src/collab/room.ts (getRoomId parses /#/room/<id>, default 'local')
+  - src/collab/persistence.ts (attachPersistence: IndexeddbPersistence `whiteboard-<roomId>`, whenSynced promise)
+  - src/collab/index.ts (exports), src/App.tsx (async init: create doc -> await indexeddb sync -> seed-if-empty -> start engine)
+- **Learnings for future iterations:**
+  - App init is now async (await indexeddb sync before seeding). A `destroyed` flag guards the effect cleanup so we don't start the engine after unmount. Keep this pattern when adding more async providers (y-websocket in US-010).
+  - Seeding the test element is gated on `snapshot().size === 0` AFTER indexeddb sync, so a restored room shows saved content, not a duplicate seed. Future stories should not add seed elements unconditionally.
+  - IndexedDB DB name = `whiteboard-<roomId>` — this is what isolates rooms locally. The websocket room (US-009/010) should use the same roomId.
+  - Order matters: create doc -> attach persistence -> await whenSynced -> (seed) -> start engine -> subscribe. y-websocket (US-010) attaches after persistence; both share the same Y.Doc.
+---

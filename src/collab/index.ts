@@ -11,3 +11,5 @@ export {
   DEFAULT_FILL,
   DEFAULT_STROKE_WIDTH,
 } from './elements'
+export { attachPersistence } from './persistence'
+export { getRoomId, DEFAULT_ROOM } from './room'
