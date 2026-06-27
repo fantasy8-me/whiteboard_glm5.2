@@ -1,5 +1,10 @@
 import type { CanvasEngine, Point, PointerInteraction } from '../canvas/engine'
 import {
+  hitTestHandle,
+  resizePatch,
+  type HandleId,
+} from '../canvas/handles'
+import {
   hitTestTopmost,
   intersectsRect,
   type WorldRect,
@@ -21,17 +26,23 @@ const SHAPE_TOOLS: Tool[] = ['rectangle', 'ellipse', 'diamond']
 const LINE_TOOLS: Tool[] = ['line', 'arrow']
 const DRAW_TOOLS: Tool[] = [...SHAPE_TOOLS, ...LINE_TOOLS]
 
-type Mode = 'draw' | 'select' | null
+type Mode = 'draw' | 'select' | 'move' | 'resize' | null
 
 /**
- * Unified left-button interaction: drawing for shape/line tools, and click
- * select / marquee box-select for the select tool. The in-progress draw
- * element and the marquee rect are exposed for the renderer to draw as previews.
+ * Unified left-button interaction:
+ *  - shape/line tools: drag to draw
+ *  - select tool: click-select, marquee box-select, drag body to move,
+ *    drag handles to resize (lines use endpoint handles)
+ * All mutations write through the Yjs doc so collab/persistence stay in sync.
  */
 export class InteractionController implements PointerInteraction {
   private start: Point | null = null
   private mode: Mode = null
   private dragged = false
+
+  // move/resize state
+  private originals = new Map<string, WhiteboardElement>()
+  private activeHandle: HandleId | null = null
 
   preview: WhiteboardElement | null = null
   marquee: WorldRect | null = null
@@ -47,12 +58,7 @@ export class InteractionController implements PointerInteraction {
     this.dragged = false
 
     if (tool === 'select') {
-      this.mode = 'select'
-      const hit = this.hitAt(world)
-      if (hit) {
-        selectionStore.set([hit.id])
-      }
-      // else: wait to see if this becomes a marquee drag
+      this.beginSelect(world)
     } else if (DRAW_TOOLS.includes(tool)) {
       this.mode = 'draw'
       this.preview = this.makeElement(tool, world, world)
@@ -66,42 +72,118 @@ export class InteractionController implements PointerInteraction {
     const dy = world.y - this.start.y
     if (!this.dragged && Math.hypot(dx, dy) > 2) this.dragged = true
 
-    if (this.mode === 'draw') {
-      this.preview = this.makeElement(toolStore.get(), this.start, world)
-      this.engine.markDirty()
-    } else if (this.mode === 'select' && this.dragged) {
-      this.marquee = normRect(this.start, world)
-      this.engine.markDirty()
+    switch (this.mode) {
+      case 'draw':
+        this.preview = this.makeElement(toolStore.get(), this.start, world)
+        this.engine.markDirty()
+        break
+      case 'select':
+        if (this.dragged) {
+          this.marquee = normRect(this.start, world)
+          this.engine.markDirty()
+        }
+        break
+      case 'move':
+        this.applyMove(dx, dy)
+        this.engine.markDirty()
+        break
+      case 'resize':
+        this.applyResize(world)
+        this.engine.markDirty()
+        break
     }
   }
 
   onUp(world: Point): void {
-    if (this.mode === 'draw') {
-      const tool = toolStore.get()
-      const el = this.makeElement(tool, this.start ?? world, world)
-      if (this.isSignificant(el)) {
-        this.doc.add(el)
-        toolStore.set('select')
+    switch (this.mode) {
+      case 'draw': {
+        const tool = toolStore.get()
+        const el = this.makeElement(tool, this.start ?? world, world)
+        if (this.isSignificant(el)) {
+          this.doc.add(el)
+          toolStore.set('select')
+        }
+        break
       }
-    } else if (this.mode === 'select') {
-      if (this.dragged && this.marquee) {
-        const ids = Array.from(this.doc.snapshot().values())
-          .filter((el) => intersectsRect(el, this.marquee!))
-          .map((el) => el.id)
-        selectionStore.set(ids)
-      } else {
-        // Plain click: deselect if it landed on empty space.
-        const hit = this.hitAt(world)
-        if (!hit) selectionStore.clear()
-      }
+      case 'select':
+        if (this.dragged && this.marquee) {
+          const ids = Array.from(this.doc.snapshot().values())
+            .filter((el) => intersectsRect(el, this.marquee!))
+            .map((el) => el.id)
+          selectionStore.set(ids)
+        } else {
+          const hit = this.hitAt(world)
+          if (!hit) selectionStore.clear()
+        }
+        break
+      case 'move':
+      case 'resize':
+        // already written live to the doc; nothing to finalize
+        break
     }
 
     this.start = null
     this.mode = null
     this.marquee = null
     this.preview = null
+    this.originals.clear()
+    this.activeHandle = null
     this.engine.markDirty()
   }
+
+  // ---- select-mode entry --------------------------------------------------
+
+  private beginSelect(world: Point): void {
+    const sel = selectionStore.get()
+
+    // 1. Resize handle hit? (only when a single element is selected)
+    if (sel.size === 1) {
+      const [id] = sel
+      const el = this.doc.get(id)
+      if (el) {
+        const handle = hitTestHandle(el, world, this.tolerance())
+        if (handle) {
+          this.mode = 'resize'
+          this.activeHandle = handle
+          this.originals.set(id, el)
+          return
+        }
+      }
+    }
+
+    // 2. Element body hit? -> move (select it first if not already)
+    const hit = this.hitAt(world)
+    if (hit) {
+      if (!sel.has(hit.id)) selectionStore.set([hit.id])
+      this.mode = 'move'
+      // Capture originals for everything now selected.
+      const current = selectionStore.get()
+      current.forEach((id) => {
+        const e = this.doc.get(id)
+        if (e) this.originals.set(id, e)
+      })
+      return
+    }
+
+    // 3. Empty space -> potential marquee
+    this.mode = 'select'
+    this.marquee = null
+  }
+
+  private applyMove(dx: number, dy: number): void {
+    this.originals.forEach((orig, id) => {
+      this.doc.update(id, translatePatch(orig, dx, dy))
+    })
+  }
+
+  private applyResize(world: Point): void {
+    if (!this.activeHandle) return
+    this.originals.forEach((orig, id) => {
+      this.doc.update(id, resizePatch(orig, this.activeHandle!, world))
+    })
+  }
+
+  // ---- helpers ------------------------------------------------------------
 
   private hitAt(world: Point): WhiteboardElement | null {
     const els = Array.from(this.doc.snapshot().values())
@@ -109,7 +191,6 @@ export class InteractionController implements PointerInteraction {
   }
 
   private tolerance(): number {
-    // ~6 screen px, converted to world units so hit areas stay visually stable.
     return 6 / this.engine.getViewport().zoom
   }
 
@@ -149,6 +230,17 @@ export class InteractionController implements PointerInteraction {
     }
     return line
   }
+}
+
+function translatePatch(
+  orig: WhiteboardElement,
+  dx: number,
+  dy: number,
+): Partial<WhiteboardElement> {
+  if ('x1' in orig) {
+    return { x1: orig.x1 + dx, y1: orig.y1 + dy, x2: orig.x2 + dx, y2: orig.y2 + dy }
+  }
+  return { x: orig.x + dx, y: orig.y + dy }
 }
 
 function normRect(a: Point, b: Point): WorldRect {

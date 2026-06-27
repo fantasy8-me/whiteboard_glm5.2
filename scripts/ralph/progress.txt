@@ -98,3 +98,18 @@
   - Hit-test tolerance = `6 / zoom` (screen px -> world) so hit areas stay visually constant. elementBounds() gives the bbox used for both selection box and box-select intersection.
   - US-007 (move/resize) will plug into InteractionController select mode: on down-if-hit, capture the hit element(s) and start a move gesture instead of just selecting. The `start` point and `dragged` flag are already in place.
 ---
+
+## 2026-06-27 - US-007
+- What was implemented: Move (drag body, single+multi), resize via 8 handles (shapes) / 2 endpoint handles (lines), all writing live to Yjs, correct world-coord transforms.
+- Files changed:
+  - src/canvas/handles.ts (getHandles, hitTestHandle, resizePatch with clamp; lines use p1/p2)
+  - src/store/interaction.ts (added 'move'/'resize' modes; beginSelect checks handle->resize, body->move, empty->marquee; applyMove/applyResize write via doc.update from captured originals)
+  - src/canvas/elementRenderer.ts (drawHandles, screen-constant size via /zoom)
+  - src/App.tsx (render handles when single selection)
+- **Learnings for future iterations:**
+  - Move/resize capture original geometry at pointer-down (`originals` Map) and recompute from `start`+delta on each move — NOT incremental — so floating drift doesn't accumulate. Apply via `doc.update(id, patch)` which writes through Yjs (syncs to collab/persistence).
+  - Handle hit-test & body hit-test order in beginSelect: handle (only if single-selected) -> body -> empty. Clicking an unselected element selects it single AND begins a move in one gesture.
+  - Resize clamps width/height to >=1 (no flip) for MVP simplicity. Lines resize by moving whichever endpoint handle is dragged.
+  - Handles only render for single selection (`sel.size === 1`). Multi-selection shows selection boxes + move only.
+  - US-008 (text) will reuse the same move/resize/delete machinery since text is just another element type; only creation+editing differs.
+---

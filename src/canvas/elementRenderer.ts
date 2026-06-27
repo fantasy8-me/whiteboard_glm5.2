@@ -5,6 +5,7 @@ import type {
   WhiteboardElement,
 } from '../collab/elements'
 import { elementBounds, type WorldRect } from './hitTest'
+import { getHandles } from './handles'
 
 /**
  * Draw a single element. The ctx already has the viewport transform applied,
@@ -177,4 +178,23 @@ export function drawMarquee(
   ctx.fillRect(r.x, r.y, r.width, r.height)
   ctx.strokeRect(r.x, r.y, r.width, r.height)
   ctx.restore()
+}
+
+/** Draw resize handles for an element (8 for shapes, 2 for lines). */
+export function drawHandles(
+  ctx: CanvasRenderingContext2D,
+  el: WhiteboardElement,
+  zoom: number,
+): void {
+  const size = 8 / zoom // screen-constant handle size
+  for (const h of getHandles(el)) {
+    ctx.save()
+    ctx.lineWidth = 1 / zoom
+    ctx.strokeStyle = '#1971c2'
+    ctx.fillStyle = '#ffffff'
+    ctx.setLineDash([])
+    ctx.fillRect(h.x - size / 2, h.y - size / 2, size, size)
+    ctx.strokeRect(h.x - size / 2, h.y - size / 2, size, size)
+    ctx.restore()
+  }
 }

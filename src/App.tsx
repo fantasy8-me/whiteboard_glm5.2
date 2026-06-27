@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { CanvasEngine } from './canvas/engine'
 import {
   drawElement,
+  drawHandles,
   drawMarquee,
   drawSelectionBox,
 } from './canvas/elementRenderer'
@@ -52,6 +53,11 @@ function App() {
           const el = snap.get(id)
           if (el) drawSelectionBox(ctx, el, vp.zoom)
         })
+        // Resize handles only when a single element is selected.
+        if (sel.size === 1) {
+          const el = snap.get(Array.from(sel)[0])
+          if (el) drawHandles(ctx, el, vp.zoom)
+        }
         if (controller.preview) drawElement(ctx, controller.preview)
         if (controller.marquee) drawMarquee(ctx, controller.marquee, vp.zoom)
       })
