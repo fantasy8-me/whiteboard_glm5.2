@@ -12,15 +12,20 @@
     "server": "node server/relay.mjs"
   },
   "dependencies": {
+    "lib0": "^0.2.117",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "ws": "^8.21.0",
     "y-indexeddb": "^9.0.12",
+    "y-protocols": "^1.0.7",
+    "y-websocket": "^3.0.0",
     "yjs": "^13.6.31"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^9.17.0",
     "eslint-plugin-react-hooks": "^5.1.0",

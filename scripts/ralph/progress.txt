@@ -133,3 +133,18 @@
   - TextEditor subscribes to `engine.subscribeViewport` to reposition on pan/zoom during editing. Engine now emits viewport changes from onWheel and pan onPointerMove.
   - Delete/Backspace handler ignores events whose target is INPUT/TEXTAREA/contenteditable, so editing text + pressing Delete won't delete elements. Tool shortcuts (Toolbar) do the same guard.
 ---
+
+## 2026-06-27 - US-009
+- What was implemented: y-websocket-compatible WebSocket relay server (Node + ws). Room routing by URL path (/room/<id>), in-memory Y.Doc + shared Awareness per room, broadcasts sync + awareness updates to room members, cleans up conns + owned awareness states on disconnect, drops empty rooms. `npm run server` on PORT (default 1234). No disk persistence.
+- Files changed:
+  - server/relay.mjs (full y-websocket protocol server using yjs + y-protocols + lib0)
+  - package.json (deps: ws, y-protocols, lib0, y-websocket; devDep @types/ws)
+- Verified: two y-websocket clients in the same room — doc1 adds an element, doc2 receives it (exit 0). Server sends sync-step1 on connect; awareness tracking per-conn for clean disconnect removal.
+- **Learnings for future iterations:**
+  - **CRITICAL** y-websocket message-type constants: `messageSync=0, messageAwareness=1, messageSynced=2, messageQueryAwareness=3`. Getting these wrong (e.g. query=2) makes the client misparse the frame and throw "Unexpected end of array" in lib0/decoding. Added to patterns.
+  - The server must hold an in-memory Y.Doc per room (not a pure broadcast relay) so late-joining clients can sync existing state. "Stateless" in the PRD means no disk persistence; in-memory per-process is fine and expected (restart clears — acceptable).
+  - `y-protocols/awareness` exports the `Awareness` class, NOT `createAwareness`. Use `new Awareness(doc)`. Awareness is per-DOC (shared across all conns in the room), not per-conn.
+  - Track owned awareness clientIDs per conn (`conns.get(conn)` Set, populated in awareness 'update' from the origin) so `removeAwarenessStates` can clear them on disconnect — otherwise disconnected cursors persist (matters for US-011).
+  - The server file is server/relay.mjs (.mjs, not in src/) so it's excluded from tsc typecheck and eslint (which only cover src/**/*.ts). Verify it by running it, not via typecheck. The `npm run server` script was wired back in US-001.
+  - US-010 client: connect with `new WebsocketProvider(wsUrl, 'room/<roomId>', doc)`. The client lib is y-websocket (installed). Room id must match getRoomId() from the URL hash.
+---
