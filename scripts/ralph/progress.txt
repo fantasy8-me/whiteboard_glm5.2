@@ -163,3 +163,20 @@
   - Dev CORS/ports: client on :5173, relay on :1234. getWsUrl() defaults to ws://<hostname>:1234; set VITE_WS_URL for production (e.g. when served from same origin behind a proxy).
   - All existing interactions (draw/move/resize/delete) already wrote through the Yjs doc (US-003..US-008), so enabling sync required NO interaction-code changes — just attaching the provider. This validates the "Yjs as single source of truth" architecture from US-003.
 ---
+
+## 2026-06-27 - US-011
+- What was implemented: Multiplayer cursors & presence via Yjs awareness. Random nickname+color per client; throttled (~30fps) cursor broadcast on pointer move; remote cursors rendered as colored dot + name label; cursor removed on disconnect.
+- Files changed:
+  - src/collab/presence.ts (createIdentity, setPresence, clearPresence, getRemoteCursors)
+  - src/canvas/engine.ts (setCursorHandler, fires world-coord cursor on every pointermove)
+  - src/canvas/elementRenderer.ts (drawRemoteCursor: dot + label, screen-constant via /zoom)
+  - src/App.tsx (identity + throttled setPresence, awareness 'change' -> markDirty, render remote cursors, clearPresence on unmount)
+  - src/collab/index.ts (exports)
+- Verified end-to-end: two clients on the relay — doc2 sees doc1's {name,cursor}; after doc1 disconnects, its awareness state is cleared by the server (exit 0).
+- **Learnings for future iterations:**
+  - Use the WebsocketProvider's shared `.awareness` (per-doc, shared across the room — set up in US-009). `awareness.setLocalState({...})` broadcasts; `awareness.getStates()` is a Map<clientId, state>. Exclude `awareness.clientID` when rendering remotes.
+  - Cursor throttle: gate setPresence on `performance.now() - last >= 33` (~30fps). The engine's cursorHandler fires every pointermove; the throttle lives in App.
+  - Awareness 'change' event -> engine.markDirty() so remote cursor moves redraw. Without it, cursors only update when something else dirties the canvas.
+  - The server's per-conn owned-clientID tracking (US-009) is what removes a disconnected user's cursor — verified. clearPresence on unmount drops it immediately client-side too.
+  - Remote cursors are drawn in WORLD coords (the broadcast cursor is a world point), inside the viewport transform, with /zoom sizes so the dot/label stay screen-constant. Cursor position is therefore correct regardless of each viewer's pan/zoom.
+---

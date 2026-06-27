@@ -198,3 +198,32 @@ export function drawHandles(
     ctx.restore()
   }
 }
+
+/** Draw a remote collaborator's cursor: colored dot + name label. */
+export function drawRemoteCursor(
+  ctx: CanvasRenderingContext2D,
+  cursor: { x: number; y: number; name: string; color: string },
+  zoom: number,
+): void {
+  const r = 5 / zoom
+  ctx.save()
+  // dot
+  ctx.fillStyle = cursor.color
+  ctx.beginPath()
+  ctx.arc(cursor.x, cursor.y, r, 0, Math.PI * 2)
+  ctx.fill()
+  // label
+  const fontSize = 12 / zoom
+  ctx.font = `${fontSize}px sans-serif`
+  ctx.textBaseline = 'top'
+  const padX = 4 / zoom
+  const padY = 2 / zoom
+  const textW = ctx.measureText(cursor.name).width
+  const labelX = cursor.x + r + padX
+  const labelY = cursor.y + r + padY
+  ctx.fillStyle = cursor.color
+  ctx.fillRect(labelX - padX, labelY - padY, textW + padX * 2, fontSize + padY * 2)
+  ctx.fillStyle = '#ffffff'
+  ctx.fillText(cursor.name, labelX, labelY)
+  ctx.restore()
+}

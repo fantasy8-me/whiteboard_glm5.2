@@ -63,6 +63,9 @@ export class CanvasEngine {
   // (e.g. the text editor) can reposition.
   private viewportSubs = new Set<() => void>()
 
+  // optional cursor-move handler (world coords), for presence broadcasting
+  private cursorHandler: ((p: Point) => void) | null = null
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
     const ctx = canvas.getContext('2d')
@@ -78,6 +81,11 @@ export class CanvasEngine {
   /** Register the left-button interaction handler (drawing / selection). */
   setInteraction(handler: PointerInteraction | null): void {
     this.interaction = handler
+  }
+
+  /** Register a cursor-move handler (world coords), for presence broadcasting. */
+  setCursorHandler(handler: ((p: Point) => void) | null): void {
+    this.cursorHandler = handler
   }
 
   getViewport(): Viewport {
@@ -231,6 +239,8 @@ export class CanvasEngine {
   }
 
   private onPointerMove = (e: PointerEvent): void => {
+    // Always broadcast cursor position (throttled by the caller).
+    this.cursorHandler?.(this.toWorld(e))
     if (this.panning) {
       const dx = e.clientX - this.lastPan.x
       const dy = e.clientY - this.lastPan.y

@@ -4,14 +4,22 @@ import {
   drawElement,
   drawHandles,
   drawMarquee,
+  drawRemoteCursor,
   drawSelectionBox,
 } from './canvas/elementRenderer'
 import { hitTestTopmost } from './canvas/hitTest'
 import { screenToWorld } from './canvas/viewport'
 import { WhiteboardDoc } from './collab/yjsDoc'
 import { attachPersistence } from './collab/persistence'
+import {
+  clearPresence,
+  createIdentity,
+  getRemoteCursors,
+  setPresence,
+} from './collab/presence'
 import { getRoomId } from './collab/room'
 import { attachSync } from './collab/sync'
+import type { WebsocketProvider } from 'y-websocket'
 import { TextEditor } from './components/TextEditor'
 import { Toolbar } from './components/Toolbar'
 import { editingStore } from './store/editing'
@@ -33,11 +41,12 @@ function App() {
     let engine: CanvasEngine | null = null
     let doc: WhiteboardDoc | null = null
     let provider: { destroy: () => void } | null = null
-    let syncProvider: { destroy: () => void } | null = null
+    let syncProvider: WebsocketProvider | null = null
     let unsub: (() => void) | null = null
     let unsubSel: (() => void) | null = null
     let unsubTool: (() => void) | null = null
     let unsubEdit: (() => void) | null = null
+    let unsubAwareness: (() => void) | null = null
 
     const roomId = getRoomId()
 
@@ -51,12 +60,25 @@ function App() {
 
       // Connect to the relay for real-time multi-user sync (auto-reconnects).
       syncProvider = attachSync(doc, roomId)
+      const awareness = syncProvider.awareness
+      const identity = createIdentity()
+      // Announce presence (no cursor yet) so the name is known to others.
+      setPresence(awareness, identity, null)
+
+      // Throttled (~30fps) cursor broadcast on pointer move.
+      let lastCursorSent = 0
+      engine = new CanvasEngine(canvas)
+      engine.setCursorHandler((world) => {
+        const now = performance.now()
+        if (now - lastCursorSent < 33) return
+        lastCursorSent = now
+        setPresence(awareness, identity, world)
+      })
 
       if (doc.snapshot().size === 0) {
         doc.seedTestElement()
       }
 
-      engine = new CanvasEngine(canvas)
       const controller = new InteractionController(doc, engine)
       engine.setInteraction(controller)
       engine.setWorldRenderer((ctx, vp) => {
@@ -77,6 +99,9 @@ function App() {
         }
         if (controller.preview) drawElement(ctx, controller.preview)
         if (controller.marquee) drawMarquee(ctx, controller.marquee, vp.zoom)
+        // Remote collaborators' cursors
+        const remotes = getRemoteCursors(awareness, awareness.clientID)
+        remotes.forEach((c) => drawRemoteCursor(ctx, c, vp.zoom))
       })
       engine.start()
       engine.markDirty()
@@ -89,6 +114,9 @@ function App() {
       unsubSel = selectionStore.subscribe(() => engine!.markDirty())
       unsubTool = toolStore.subscribe(() => engine!.markDirty())
       unsubEdit = editingStore.subscribe(() => engine!.markDirty())
+      const onAwareness = () => engine!.markDirty()
+      awareness.on('change', onAwareness)
+      unsubAwareness = () => awareness.off('change', onAwareness)
     })()
 
     // Double-click: edit an existing text element, or create a new one in empty space.
@@ -144,8 +172,12 @@ function App() {
       unsubSel?.()
       unsubTool?.()
       unsubEdit?.()
+      unsubAwareness?.()
       engine?.stop()
-      syncProvider?.destroy()
+      if (syncProvider) {
+        clearPresence(syncProvider.awareness)
+        syncProvider.destroy()
+      }
       provider?.destroy()
       doc?.ydoc.destroy()
     }
