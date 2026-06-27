@@ -26,6 +26,7 @@ import { ShareButton } from './components/ShareButton'
 import { editingStore } from './store/editing'
 import { InteractionController } from './store/interaction'
 import { selectionStore } from './store/selection'
+import { styleStore } from './store/style'
 import { createTextAt } from './store/textEditing'
 import { toolStore } from './store/tool'
 
@@ -112,7 +113,17 @@ function App() {
       setReady(true)
 
       unsub = doc.subscribe(() => engine!.markDirty())
-      unsubSel = selectionStore.subscribe(() => engine!.markDirty())
+      unsubSel = selectionStore.subscribe(() => {
+        engine!.markDirty()
+        // Mirror a single selected element's colors in the picker so it shows
+        // (and edits) what is selected.
+        const sel = selectionStore.get()
+        if (sel.size === 1) {
+          const [id] = sel
+          const el = doc!.get(id)
+          if (el) styleStore.set(el.strokeColor, el.fillColor)
+        }
+      })
       unsubTool = toolStore.subscribe(() => engine!.markDirty())
       unsubEdit = editingStore.subscribe(() => engine!.markDirty())
       const onAwareness = () => engine!.markDirty()
@@ -190,7 +201,7 @@ function App() {
         ref={canvasRef}
         style={{ display: 'block', width: '100vw', height: '100vh' }}
       />
-      <Toolbar />
+      <Toolbar docRef={docRef} />
       <ShareButton />
       <TextEditor engineRef={engineRef} docRef={docRef} />
     </>

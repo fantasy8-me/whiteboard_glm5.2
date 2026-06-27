@@ -1,3 +1,5 @@
-// UI components (toolbar, selection handles, cursors, etc.)
-// Populated in subsequent user stories.
-export {}
+// UI components (toolbar, color picker, text editor, share, etc.)
+export { Toolbar } from './Toolbar'
+export { ColorPicker } from './ColorPicker'
+export { TextEditor } from './TextEditor'
+export { ShareButton } from './ShareButton'

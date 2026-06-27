@@ -1,6 +1,7 @@
 // Application state store: tool selection, selection set, viewport, editing
 // state. Acts as the bridge between React UI and the canvas engine.
 export { toolStore, useTool, type Tool } from './tool'
+export { styleStore, useStyle, type StyleState } from './style'
 export { selectionStore, useSelection } from './selection'
 export { editingStore, useEditing, type EditingState } from './editing'
 export {

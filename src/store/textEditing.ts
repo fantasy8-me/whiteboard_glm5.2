@@ -1,5 +1,6 @@
-import { DEFAULT_STROKE, genId, type TextElement } from '../collab/elements'
+import { genId, type TextElement } from '../collab/elements'
 import type { WhiteboardDoc } from '../collab/yjsDoc'
+import { styleStore } from './style'
 
 export const DEFAULT_FONT_SIZE = 20
 
@@ -43,7 +44,7 @@ export function createTextAt(
     height: DEFAULT_FONT_SIZE * 1.2,
     text: '',
     fontSize: DEFAULT_FONT_SIZE,
-    strokeColor: DEFAULT_STROKE,
+    strokeColor: styleStore.getStroke(),
     fillColor: 'transparent',
     strokeWidth: 1,
   }

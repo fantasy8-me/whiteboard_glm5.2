@@ -1,5 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, type RefObject } from 'react'
+import type { WhiteboardDoc } from '../collab/yjsDoc'
 import { toolStore, useTool, type Tool } from '../store/tool'
+import { ColorPicker } from './ColorPicker'
 
 interface ToolDef {
   tool: Tool
@@ -18,7 +20,7 @@ const TOOLS: ToolDef[] = [
   { tool: 'text', label: '文本', icon: 'T', shortcut: 't' },
 ]
 
-export function Toolbar() {
+export function Toolbar({ docRef }: { docRef: RefObject<WhiteboardDoc | null> }) {
   const current = useTool()
 
   // Keyboard shortcuts for tool switching.
@@ -77,6 +79,8 @@ export function Toolbar() {
           {t.icon}
         </button>
       ))}
+      <span style={{ width: 1, alignSelf: 'stretch', margin: '4px 4px', background: '#e0e0e0' }} />
+      <ColorPicker docRef={docRef} />
     </div>
   )
 }

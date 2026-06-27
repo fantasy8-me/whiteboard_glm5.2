@@ -10,8 +10,6 @@ import {
   type WorldRect,
 } from '../canvas/hitTest'
 import {
-  DEFAULT_FILL,
-  DEFAULT_STROKE,
   DEFAULT_STROKE_WIDTH,
   genId,
   type LineElement,
@@ -21,6 +19,7 @@ import {
 import type { WhiteboardDoc } from '../collab/yjsDoc'
 import { editingStore } from './editing'
 import { selectionStore } from './selection'
+import { styleStore } from './style'
 import { createTextAt } from './textEditing'
 import { toolStore, type Tool } from './tool'
 
@@ -213,6 +212,8 @@ export class InteractionController implements PointerInteraction {
 
   private makeElement(tool: Tool, a: Point, b: Point): WhiteboardElement {
     const id = this.preview?.id ?? genId()
+    const strokeColor = styleStore.getStroke()
+    const fillColor = styleStore.getFill()
     if (SHAPE_TOOLS.includes(tool)) {
       const shape: ShapeElement = {
         id,
@@ -221,8 +222,8 @@ export class InteractionController implements PointerInteraction {
         y: Math.min(a.y, b.y),
         width: Math.abs(b.x - a.x),
         height: Math.abs(b.y - a.y),
-        strokeColor: DEFAULT_STROKE,
-        fillColor: DEFAULT_FILL,
+        strokeColor,
+        fillColor,
         strokeWidth: DEFAULT_STROKE_WIDTH,
       }
       return shape
@@ -234,8 +235,8 @@ export class InteractionController implements PointerInteraction {
       y1: a.y,
       x2: b.x,
       y2: b.y,
-      strokeColor: DEFAULT_STROKE,
-      fillColor: DEFAULT_FILL,
+      strokeColor,
+      fillColor,
       strokeWidth: DEFAULT_STROKE_WIDTH,
     }
     return line
