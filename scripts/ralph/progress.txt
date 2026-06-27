@@ -180,3 +180,17 @@
   - The server's per-conn owned-clientID tracking (US-009) is what removes a disconnected user's cursor — verified. clearPresence on unmount drops it immediately client-side too.
   - Remote cursors are drawn in WORLD coords (the broadcast cursor is a world point), inside the viewport transform, with /zoom sizes so the dot/label stay screen-constant. Cursor position is therefore correct regardless of each viewer's pan/zoom.
 ---
+
+## 2026-06-27 - US-012
+- What was implemented: Room link sharing — top "分享" button copies current room URL to clipboard with toast feedback; URL format /#/room/<roomId>; visiting root auto-generates a random 8-char room id and redirects.
+- Files changed:
+  - src/collab/room.ts (genRoomId, ensureRoomId — generates+redirects if no room in hash, getRoomUrl)
+  - src/components/ShareButton.tsx (copy with clipboard + legacy execCommand fallback, 2s toast)
+  - src/App.tsx (use ensureRoomId instead of getRoomId; render ShareButton)
+  - src/collab/index.ts (exports)
+- Verified: app boots with relay+vite, no errors. ensureRoomId sets location.hash on root visit; ShareButton builds `${origin}${pathname}#/room/<id>`.
+- **Learnings for future iterations:**
+  - App now calls `ensureRoomId()` at start (not getRoomId): if the hash has no room, it generates one and sets `window.location.hash = '/room/<id>'`, then returns it. The effect reads the returned id once — no re-run needed. getRoomId/getRoomUrl remain for reading the current room (ShareButton, tests).
+  - Clipboard: navigator.clipboard.writeText requires a secure context (https or localhost — fine in dev). ShareButton has a textarea+execCommand fallback for non-secure contexts.
+  - All 12 user stories now pass:true. The app is feature-complete for the MVP scope.
+---

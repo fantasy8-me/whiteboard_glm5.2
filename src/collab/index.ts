@@ -12,5 +12,11 @@ export {
   DEFAULT_STROKE_WIDTH,
 } from './elements'
 export { attachPersistence } from './persistence'
-export { getRoomId, DEFAULT_ROOM } from './room'
+export {
+  getRoomId,
+  ensureRoomId,
+  genRoomId,
+  getRoomUrl,
+  DEFAULT_ROOM,
+} from './room'
 export { attachSync, getWsUrl } from './sync'

@@ -11,17 +11,18 @@ import { hitTestTopmost } from './canvas/hitTest'
 import { screenToWorld } from './canvas/viewport'
 import { WhiteboardDoc } from './collab/yjsDoc'
 import { attachPersistence } from './collab/persistence'
+import { ensureRoomId } from './collab/room'
 import {
   clearPresence,
   createIdentity,
   getRemoteCursors,
   setPresence,
 } from './collab/presence'
-import { getRoomId } from './collab/room'
 import { attachSync } from './collab/sync'
 import type { WebsocketProvider } from 'y-websocket'
 import { TextEditor } from './components/TextEditor'
 import { Toolbar } from './components/Toolbar'
+import { ShareButton } from './components/ShareButton'
 import { editingStore } from './store/editing'
 import { InteractionController } from './store/interaction'
 import { selectionStore } from './store/selection'
@@ -48,7 +49,7 @@ function App() {
     let unsubEdit: (() => void) | null = null
     let unsubAwareness: (() => void) | null = null
 
-    const roomId = getRoomId()
+    const roomId = ensureRoomId()
 
     void (async () => {
       doc = new WhiteboardDoc()
@@ -190,6 +191,7 @@ function App() {
         style={{ display: 'block', width: '100vw', height: '100vh' }}
       />
       <Toolbar />
+      <ShareButton />
       <TextEditor engineRef={engineRef} docRef={docRef} />
     </>
   )
