@@ -1,4 +1,13 @@
 // Collaboration layer: Yjs document, y-websocket provider, y-indexeddb
 // persistence, and awareness (cursors/presence).
-// Populated in US-003 and beyond.
-export {}
+export { WhiteboardDoc } from './yjsDoc'
+export {
+  type WhiteboardElement,
+  type ShapeElement,
+  type LineElement,
+  type TextElement,
+  type ElementType,
+  DEFAULT_STROKE,
+  DEFAULT_FILL,
+  DEFAULT_STROKE_WIDTH,
+} from './elements'

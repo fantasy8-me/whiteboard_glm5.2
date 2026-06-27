@@ -36,3 +36,18 @@
   - Pan currently triggers on left-drag too. When drawing (US-005) and box-select (US-006) land, gate left-drag on the active tool / hit-test so it doesn't conflict with panning. Space-hold and middle-mouse pan should stay always-on.
   - No `dev-browser` skill available in this session — interactive pan/zoom needs manual browser verification. Smoke-tested via dev server HTTP 200 + build success instead.
 ---
+
+## 2026-06-27 - US-003
+- What was implemented: Yjs document model as single source of truth — Y.Map<string,Y.Map> of elements, typed element definitions, deep subscription -> redraw, CRUD via Yjs, seeded test rectangle, world-space element renderer.
+- Files changed:
+  - src/collab/elements.ts (WhiteboardElement union: ShapeElement x/y/w/h, LineElement x1/y1/x2/y2, TextElement +text/fontSize; style defaults)
+  - src/collab/yjsDoc.ts (WhiteboardDoc: observeDeep subscribe, snapshot, add/update/remove, seedTestElement)
+  - src/canvas/elementRenderer.ts (drawElement for all 6 types incl. arrowhead)
+  - src/collab/index.ts, src/App.tsx (wire doc->engine world renderer)
+- **Learnings for future iterations:**
+  - DO NOT use `Extract<WhiteboardElement,{type:'line'}>` to type helper params — LineElement.type is `'line'|'arrow'` (a union), so Extract by a single literal yields `never`. Import the concrete element types (ShapeElement/LineElement/TextElement) directly instead.
+  - WhiteboardDoc is the mutation boundary: ALL element add/update/remove must go through `doc.add/update/remove` (which wrap Y.Map ops in a transact) so persistence + collab stay in sync. Never poke `doc.elements` directly from UI code.
+  - `doc.subscribe(cb)` uses `elements.observeDeep` — one callback fires for any nested field change. Wire cb to `engine.markDirty()`.
+  - Renderer reads via `doc.snapshot()` each frame (iterates Y.Map). Fine for MVP element counts; revisit if perf matters.
+  - The world renderer registered in App currently just iterates the snapshot and calls drawElement. Selection highlights (US-006), cursors (US-011), and edit overlays will also draw inside this renderer — keep it composable.
+---
