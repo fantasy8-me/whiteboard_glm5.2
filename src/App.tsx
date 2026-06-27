@@ -20,9 +20,11 @@ import {
 } from './collab/presence'
 import { attachSync } from './collab/sync'
 import type { WebsocketProvider } from 'y-websocket'
+import { ColorPicker } from './components/ColorPicker'
 import { TextEditor } from './components/TextEditor'
 import { Toolbar } from './components/Toolbar'
 import { ShareButton } from './components/ShareButton'
+import { colorStore } from './store/colors'
 import { editingStore } from './store/editing'
 import { InteractionController } from './store/interaction'
 import { selectionStore } from './store/selection'
@@ -47,6 +49,7 @@ function App() {
     let unsubSel: (() => void) | null = null
     let unsubTool: (() => void) | null = null
     let unsubEdit: (() => void) | null = null
+    let unsubColor: (() => void) | null = null
     let unsubAwareness: (() => void) | null = null
 
     const roomId = ensureRoomId()
@@ -115,6 +118,7 @@ function App() {
       unsubSel = selectionStore.subscribe(() => engine!.markDirty())
       unsubTool = toolStore.subscribe(() => engine!.markDirty())
       unsubEdit = editingStore.subscribe(() => engine!.markDirty())
+      unsubColor = colorStore.subscribe(() => engine!.markDirty())
       const onAwareness = () => engine!.markDirty()
       awareness.on('change', onAwareness)
       unsubAwareness = () => awareness.off('change', onAwareness)
@@ -173,6 +177,7 @@ function App() {
       unsubSel?.()
       unsubTool?.()
       unsubEdit?.()
+      unsubColor?.()
       unsubAwareness?.()
       engine?.stop()
       if (syncProvider) {
@@ -191,6 +196,7 @@ function App() {
         style={{ display: 'block', width: '100vw', height: '100vh' }}
       />
       <Toolbar />
+      <ColorPicker docRef={docRef} />
       <ShareButton />
       <TextEditor engineRef={engineRef} docRef={docRef} />
     </>
