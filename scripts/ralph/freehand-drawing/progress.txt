@@ -60,3 +60,30 @@
   - Esc key handling was added to App.tsx alongside the existing Delete handler, not in the Toolbar component. The Toolbar only handles single-letter tool shortcuts.
 ---
 
+## 2026-07-05 - US-003
+- What was implemented: RDP polyline simplification for freehand rendering — new `simplify.ts` with `simplifyPoints(points, epsilon)` implementing Ramer–Douglas–Peucker. Updated `drawElement()` to accept `zoom` parameter and `drawFreehand()` to RDP-simplify points with epsilon=1.5/zoom before stroking. Applied `ctx.globalAlpha = el.opacity` for freehand elements. Updated App.tsx world renderer to sort elements: highlighters (freehand opacity<1) drawn first, then non-freehand, then opaque freehand strokes last.
+- Files changed:
+  - `src/canvas/simplify.ts` (NEW) — RDP algorithm on flat [x,y,x,y,...] arrays
+  - `src/canvas/elementRenderer.ts` — `drawElement(ctx, el, zoom)` signature; `drawFreehand` uses RDP with `1.5/zoom` epsilon; `ctx.globalAlpha` applied for freehand
+  - `src/canvas/index.ts` — barrel exports `simplifyPoints`
+  - `src/App.tsx` — render sort order: highlighters first → others → opaque freehand last; passes `vp.zoom` to `drawElement()`
+- **Learnings for future iterations:**
+  - RDP works directly on flat interleaved arrays — no need to convert to/from point objects. Index arithmetic uses `i += 2` for coord pairs.
+  - The render sort in App.tsx now does a three-way sort over the snapshot. US-004 (highlighter tool) and US-006 (selection) will inherit this sort for free.
+  - `drawElement` signature changed from `(ctx, el)` to `(ctx, el, zoom)` — any future element drawing functions that need zoom-dependent scaling (e.g., hit-testing rendering overlay) should use this pattern.
+  - The RDP epsilon pattern is `1.5 / zoom` — at 1x zoom, 1.5 world units of deviation tolerated. This keeps visual smoothness consistent regardless of zoom level. Simplify only at render time, raw points always preserved in Yjs for CRDT integrity.
+---
+
+## 2026-07-05 - US-004
+- What was implemented: Highlighter tool — added 'highlighter' to Tool union, toolbar button (🖍, shortcut 'h'), and drawing interaction that reuses the freehand stroke path but creates FreehandElements with strokeWidth=20 and opacity=0.3. Highlighter strokes render under other elements via the existing US-003 sort order (opacity<1 freehand drawn first).
+- Files changed:
+  - `src/store/tool.ts` (Tool union + 'highlighter')
+  - `src/components/Toolbar.tsx` (highlighter button entry)
+  - `src/store/interaction.ts` (HIGHLIGHTER_STROKE_WIDTH/HIGHLIGHTER_OPACITY constants; `freehandTool` tracking field; onDown/onMove/onUp updated to handle both freehand and highlighter; makeFreehandPreview reads freehandTool to set strokeWidth/opacity)
+- **Learnings for future iterations:**
+  - Added `freehandTool` tracking field: stores `'freehand' | 'highlighter' | null` to track which tool initiated the current stroke, avoiding repeated `toolStore.get()` calls in onMove/onUp. This pattern is cleaner than checking toolStore in every method.
+  - The US-003 render sort (highlighters first → others → opaque freehand last) automatically handles highlighter strokes without any renderer changes — the opacity<1 check naturally catches all highlighter strokes.
+  - When adding a tool variant that reuses an existing interaction path, prefer tracking state on the controller rather than calling the store repeatedly. This also handles edge cases where the tool might change mid-gesture.
+  - The onUp else branch for shape/line tools needed its own `toolStore.get()` call after removing the shared `tool` variable — keep variable scoping tight when refactoring conditional branches.
+---
+
