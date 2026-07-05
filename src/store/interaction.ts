@@ -29,6 +29,10 @@ const SHAPE_TOOLS: Tool[] = ['rectangle', 'ellipse', 'diamond']
 const LINE_TOOLS: Tool[] = ['line', 'arrow']
 const DRAW_TOOLS: Tool[] = [...SHAPE_TOOLS, ...LINE_TOOLS]
 
+// Highlighter defaults: thick, semi-transparent stroke for annotating over content.
+const HIGHLIGHTER_STROKE_WIDTH = 20
+const HIGHLIGHTER_OPACITY = 0.3
+
 type Mode = 'draw' | 'select' | 'move' | 'resize' | null
 
 /**
@@ -49,6 +53,7 @@ export class InteractionController implements PointerInteraction {
 
   // freehand drawing state — accumulated points during a stroke
   private freehandPoints: number[] = []
+  private freehandTool: 'freehand' | 'highlighter' | null = null
 
   preview: WhiteboardElement | null = null
   marquee: WorldRect | null = null
@@ -73,8 +78,9 @@ export class InteractionController implements PointerInteraction {
       selectionStore.set([id])
       editingStore.set(id, true)
       this.mode = null
-    } else if (tool === 'freehand') {
+    } else if (tool === 'freehand' || tool === 'highlighter') {
       this.mode = 'draw'
+      this.freehandTool = tool
       this.freehandPoints = [world.x, world.y]
       this.preview = this.makeFreehandPreview()
       this.engine.markDirty()
@@ -93,7 +99,7 @@ export class InteractionController implements PointerInteraction {
 
     switch (this.mode) {
       case 'draw':
-        if (toolStore.get() === 'freehand') {
+        if (this.freehandTool) {
           this.freehandPoints.push(world.x, world.y)
           this.preview = this.makeFreehandPreview()
         } else {
@@ -121,15 +127,15 @@ export class InteractionController implements PointerInteraction {
   onUp(world: Point): void {
     switch (this.mode) {
       case 'draw': {
-        const tool = toolStore.get()
-        if (tool === 'freehand') {
+        if (this.freehandTool) {
           const el = this.makeFreehandPreview()
           if (this.isSignificant(el)) {
             this.doc.add(el)
           }
-          // Keep the freehand tool active so the user can draw another stroke.
+          // Keep the freehand/highlighter tool active for continuous drawing.
         } else {
-          const el = this.makeElement(tool, this.start ?? world, world)
+          const drawTool = toolStore.get()
+          const el = this.makeElement(drawTool, this.start ?? world, world)
           if (this.isSignificant(el)) {
             this.doc.add(el)
             toolStore.set('select')
@@ -159,6 +165,7 @@ export class InteractionController implements PointerInteraction {
     this.marquee = null
     this.preview = null
     this.freehandPoints = []
+    this.freehandTool = null
     this.originals.clear()
     this.activeHandle = null
     this.engine.markDirty()
@@ -268,12 +275,13 @@ export class InteractionController implements PointerInteraction {
   }
 
   private makeFreehandPreview(): FreehandElement {
+    const isHighlighter = this.freehandTool === 'highlighter'
     return {
       id: this.preview?.id ?? genId(),
       type: 'freehand',
       strokeColor: DEFAULT_STROKE,
-      strokeWidth: DEFAULT_STROKE_WIDTH,
-      opacity: 1,
+      strokeWidth: isHighlighter ? HIGHLIGHTER_STROKE_WIDTH : DEFAULT_STROKE_WIDTH,
+      opacity: isHighlighter ? HIGHLIGHTER_OPACITY : 1,
       points: [...this.freehandPoints],
     }
   }
