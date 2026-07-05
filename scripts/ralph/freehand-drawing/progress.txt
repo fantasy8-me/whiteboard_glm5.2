@@ -46,3 +46,17 @@
   - translatePatch for freehand offsets all points by dx/dy using map with index parity check (i % 2 === 0 → x, else → y).
 ---
 
+## 2026-07-05 - US-002
+- What was implemented: Added freehand pen tool — added 'freehand' to Tool union, pen button (✏, shortcut p) to Toolbar, freehand drawing mode in InteractionController that accumulates points during drag (onDown initializes, onMove appends, onUp commits via doc.add()), Esc key handler to switch back to select tool.
+- Files changed:
+  - src/store/tool.ts (Tool union + 'freehand')
+  - src/components/Toolbar.tsx (pen button entry)
+  - src/store/interaction.ts (freehandPoints field, onDown/onMove/onUp freehand handling, makeFreehandPreview method)
+  - src/App.tsx (Esc key handler + cleanup)
+- **Learnings for future iterations:**
+  - Freehand drawing is fundamentally different from shape/line drawing — it accumulates arbitrary-length points arrays rather than computing geometry from start+end. This required a separate `freehandPoints` buffer and dedicated code paths in onDown/onMove/onUp.
+  - The InteractionController has a public `preview` field that any tool can write to — the world renderer automatically draws it. US-003 will add RDP simplification to the drawFreehand function.
+  - There is no colorStore yet — the codebase uses `DEFAULT_STROKE` directly. If a color picker UI is added later, the `makeFreehandPreview` method should read from it.
+  - Esc key handling was added to App.tsx alongside the existing Delete handler, not in the Toolbar component. The Toolbar only handles single-letter tool shortcuts.
+---
+
