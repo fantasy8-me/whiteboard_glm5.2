@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { toolStore, useTool, type Tool } from '../store/tool'
+import { undoStore, useUndoState } from '../store/undo'
 
 interface ToolDef {
   tool: Tool
@@ -23,6 +24,7 @@ const TOOLS: ToolDef[] = [
 
 export function Toolbar() {
   const current = useTool()
+  const { canUndo, canRedo } = useUndoState()
 
   // Keyboard shortcuts for tool switching.
   useEffect(() => {
@@ -60,6 +62,51 @@ export function Toolbar() {
         userSelect: 'none',
       }}
     >
+      <button
+        title="撤销 (Ctrl+Z)"
+        onClick={() => undoStore.undo()}
+        disabled={!canUndo}
+        style={{
+          width: 38,
+          height: 38,
+          fontSize: 18,
+          border: '1px solid transparent',
+          borderRadius: 8,
+          background: 'transparent',
+          cursor: canUndo ? 'pointer' : 'default',
+          color: canUndo ? '#1e1e1e' : '#ccc',
+          pointerEvents: canUndo ? 'auto' : 'none',
+        }}
+      >
+        ↩
+      </button>
+      <button
+        title="重做 (Ctrl+Shift+Z)"
+        onClick={() => undoStore.redo()}
+        disabled={!canRedo}
+        style={{
+          width: 38,
+          height: 38,
+          fontSize: 18,
+          border: '1px solid transparent',
+          borderRadius: 8,
+          background: 'transparent',
+          cursor: canRedo ? 'pointer' : 'default',
+          color: canRedo ? '#1e1e1e' : '#ccc',
+          pointerEvents: canRedo ? 'auto' : 'none',
+        }}
+      >
+        ↪
+      </button>
+      <div
+        style={{
+          width: 1,
+          height: 26,
+          alignSelf: 'center',
+          background: '#e0e0e0',
+          margin: '0 2px',
+        }}
+      />
       {TOOLS.map((t) => (
         <button
           key={t.tool}

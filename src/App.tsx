@@ -30,6 +30,7 @@ import { InteractionController } from './store/interaction'
 import { selectionStore } from './store/selection'
 import { createTextAt } from './store/textEditing'
 import { toolStore } from './store/tool'
+import { undoStore } from './store/undo'
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -60,6 +61,7 @@ function App() {
       // Create undo/redo managers before seeding so the seed can be undone.
       const undoPair = new UndoManagerPair(doc)
       undoRef.current = undoPair
+      undoStore.setUndoManager(undoPair)
 
       const persistence = attachPersistence(doc, roomId)
       provider = persistence.provider
@@ -258,6 +260,7 @@ function App() {
       unsubEdit?.()
       unsubAwareness?.()
       undoRef.current?.destroy()
+      undoStore.setUndoManager(null)
       engine?.stop()
       if (syncProvider) {
         clearPresence(syncProvider.awareness)

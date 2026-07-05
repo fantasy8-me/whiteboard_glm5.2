@@ -10,3 +10,4 @@ export {
   DEFAULT_FONT_SIZE,
 } from './textEditing'
 export { InteractionController } from './interaction'
+export { undoStore, useUndoState } from './undo'
