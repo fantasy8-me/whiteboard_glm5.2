@@ -69,9 +69,11 @@ export class WhiteboardDoc {
     })
   }
 
-  /** Remove an element by id. */
+  /** Remove an element by id. Wrapped in transact so UndoManager captures it. */
   remove(id: string): void {
-    this.elements.delete(id)
+    this.ydoc.transact(() => {
+      this.elements.delete(id)
+    })
   }
 
   /** Seed a visible test element to prove the render pipeline is connected. */

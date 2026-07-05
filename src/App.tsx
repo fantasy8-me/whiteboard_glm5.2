@@ -11,6 +11,7 @@ import {
 import { hitTestTopmost } from './canvas/hitTest'
 import { screenToWorld } from './canvas/viewport'
 import { WhiteboardDoc } from './collab/yjsDoc'
+import { UndoManagerPair } from './collab/undoManager'
 import { attachPersistence } from './collab/persistence'
 import { ensureRoomId } from './collab/room'
 import {
@@ -34,6 +35,7 @@ function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const engineRef = useRef<CanvasEngine | null>(null)
   const docRef = useRef<WhiteboardDoc | null>(null)
+  const undoRef = useRef<UndoManagerPair | null>(null)
   const [, setReady] = useState(false)
 
   useEffect(() => {
@@ -54,6 +56,10 @@ function App() {
 
     void (async () => {
       doc = new WhiteboardDoc()
+
+      // Create undo/redo managers before seeding so the seed can be undone.
+      const undoPair = new UndoManagerPair(doc)
+      undoRef.current = undoPair
 
       const persistence = attachPersistence(doc, roomId)
       provider = persistence.provider
@@ -123,6 +129,7 @@ function App() {
       setReady(true)
 
       unsub = doc.subscribe(() => engine!.markDirty())
+      undoPair.subscribe(() => engine!.markDirty())
       unsubSel = selectionStore.subscribe(() => engine!.markDirty())
       unsubTool = toolStore.subscribe(() => engine!.markDirty())
       unsubEdit = editingStore.subscribe(() => engine!.markDirty())
@@ -192,16 +199,65 @@ function App() {
     }
     window.addEventListener('keydown', onDelete)
 
+    // Undo/Redo keyboard shortcuts.
+    // Ctrl+Z / Cmd+Z  → local undo
+    // Ctrl+Shift+Z / Cmd+Shift+Z  → local redo
+    // Ctrl+Y / Cmd+Y  → local redo
+    // Ctrl+Alt+Z / Cmd+Alt+Z  → global undo
+    // Ctrl+Alt+Shift+Z / Cmd+Alt+Shift+Z  → global redo
+    const onUndoRedo = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.isContentEditable ||
+          target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA')
+      ) {
+        return
+      }
+      const mod = e.ctrlKey || e.metaKey
+      if (!mod) return
+
+      const um = undoRef.current
+      if (!um) return
+
+      if (e.key === 'z' || e.key === 'Z') {
+        if (e.altKey) {
+          // Global undo/redo
+          e.preventDefault()
+          if (e.shiftKey) {
+            um.globalRedo()
+          } else {
+            um.globalUndo()
+          }
+        } else {
+          // Local undo/redo
+          e.preventDefault()
+          if (e.shiftKey) {
+            um.redo()
+          } else {
+            um.undo()
+          }
+        }
+      } else if (e.key === 'y' || e.key === 'Y') {
+        e.preventDefault()
+        um.redo()
+      }
+    }
+    window.addEventListener('keydown', onUndoRedo)
+
     return () => {
       destroyed = true
       canvas.removeEventListener('dblclick', onDblClick)
       window.removeEventListener('keydown', onEscape)
       window.removeEventListener('keydown', onDelete)
+      window.removeEventListener('keydown', onUndoRedo)
       unsub?.()
       unsubSel?.()
       unsubTool?.()
       unsubEdit?.()
       unsubAwareness?.()
+      undoRef.current?.destroy()
       engine?.stop()
       if (syncProvider) {
         clearPresence(syncProvider.awareness)

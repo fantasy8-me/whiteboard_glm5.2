@@ -20,3 +20,4 @@ export {
   DEFAULT_ROOM,
 } from './room'
 export { attachSync, getWsUrl } from './sync'
+export { UndoManagerPair } from './undoManager'
