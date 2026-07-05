@@ -7,16 +7,20 @@ import type {
 } from '../collab/elements'
 import { elementBounds, type WorldRect } from './hitTest'
 import { getHandles } from './handles'
+import { simplifyPoints } from './simplify'
 
 /**
  * Draw a single element. The ctx already has the viewport transform applied,
- * so all coordinates are world units. Stroke widths are divided by zoom by the
- * caller's transform — we draw strokeWidth in world units so lines scale with
- * zoom (matches Excalidraw behavior).
+ * so all coordinates are world units. Stroke widths are in world units so
+ * lines scale with zoom.
+ *
+ * `zoom` is used to scale epsilon for RDP simplification so visual fidelity
+ * stays consistent across zoom levels.
  */
 export function drawElement(
   ctx: CanvasRenderingContext2D,
   el: WhiteboardElement,
+  zoom: number,
 ): void {
   ctx.save()
   ctx.lineWidth = el.strokeWidth
@@ -24,6 +28,10 @@ export function drawElement(
   ctx.fillStyle = el.type === 'freehand' ? 'transparent' : el.fillColor
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
+
+  if (el.type === 'freehand') {
+    ctx.globalAlpha = el.opacity
+  }
 
   switch (el.type) {
     case 'rectangle':
@@ -45,7 +53,7 @@ export function drawElement(
       drawText(ctx, el)
       break
     case 'freehand':
-      drawFreehand(ctx, el)
+      drawFreehand(ctx, el, zoom)
       break
   }
   ctx.restore()
@@ -151,13 +159,17 @@ function drawText(
 function drawFreehand(
   ctx: CanvasRenderingContext2D,
   el: FreehandElement,
+  zoom: number,
 ): void {
   const pts = el.points
   if (pts.length < 2) return
+  const epsilon = 1.5 / zoom
+  const simplified = simplifyPoints(pts, epsilon)
+  if (simplified.length < 2) return
   ctx.beginPath()
-  ctx.moveTo(pts[0], pts[1])
-  for (let i = 2; i < pts.length; i += 2) {
-    ctx.lineTo(pts[i], pts[i + 1])
+  ctx.moveTo(simplified[0], simplified[1])
+  for (let i = 2; i < simplified.length; i += 2) {
+    ctx.lineTo(simplified[i], simplified[i + 1])
   }
   ctx.stroke()
 }

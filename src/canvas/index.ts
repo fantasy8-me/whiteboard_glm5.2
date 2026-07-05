@@ -1,6 +1,7 @@
 // Canvas rendering engine: viewport (pan/zoom), world<->screen transforms,
 // the requestAnimationFrame render loop, and element drawing.
 export { CanvasEngine, type WorldRenderer } from './engine'
+export { simplifyPoints } from './simplify'
 export {
   createViewport,
   screenToWorld,

@@ -85,10 +85,19 @@ function App() {
       engine.setWorldRenderer((ctx, vp) => {
         const snap = doc!.snapshot()
         const editingId = editingStore.get()?.id
-        snap.forEach((el) => {
-          if (el.id === editingId) return // hidden behind the editor overlay
-          drawElement(ctx, el)
+        const els = Array.from(snap.values()).filter((el) => el.id !== editingId)
+        // Sort: highlighters (freehand with opacity<1) first,
+        // then non-freehand elements, then opaque freehand strokes last.
+        els.sort((a, b) => {
+          const aHi = a.type === 'freehand' && a.opacity < 1
+          const bHi = b.type === 'freehand' && b.opacity < 1
+          if (aHi && !bHi) return -1
+          if (!aHi && bHi) return 1
+          if (a.type === 'freehand' && b.type !== 'freehand') return 1
+          if (a.type !== 'freehand' && b.type === 'freehand') return -1
+          return 0
         })
+        els.forEach((el) => drawElement(ctx, el, vp.zoom))
         const sel = selectionStore.get()
         sel.forEach((id) => {
           const el = snap.get(id)
@@ -98,7 +107,7 @@ function App() {
           const el = snap.get(Array.from(sel)[0])
           if (el && el.id !== editingId) drawHandles(ctx, el, vp.zoom)
         }
-        if (controller.preview) drawElement(ctx, controller.preview)
+        if (controller.preview) drawElement(ctx, controller.preview, vp.zoom)
         if (controller.marquee) drawMarquee(ctx, controller.marquee, vp.zoom)
         // Remote collaborators' cursors
         const remotes = getRemoteCursors(awareness, awareness.clientID)
