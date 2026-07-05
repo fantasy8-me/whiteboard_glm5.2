@@ -87,3 +87,21 @@
   - The onUp else branch for shape/line tools needed its own `toolStore.get()` call after removing the shared `tool` variable — keep variable scoping tight when refactoring conditional branches.
 ---
 
+## 2026-07-05 - US-005
+- What was implemented: Eraser tool — added 'eraser' to Tool union, toolbar button (⌫, shortcut 'e'), and erase interaction mode. The eraser detects elements under a circle (12px screen-constant radius) as the user drags. For freehand elements, it checks bounds intersection first, then segment distance; for non-freehand, it uses hitTestPoint at the eraser center. Matching elements are deleted from the Yjs doc. A visible circle cursor is drawn at the eraser position during interaction. The eraser stays active after each stroke (no auto-switch), and Esc switches back to select.
+- Files changed:
+  - `src/store/tool.ts` (Tool union + 'eraser')
+  - `src/components/Toolbar.tsx` (eraser button entry)
+  - `src/canvas/hitTest.ts` (exported `distToSegment` for reuse in erase logic)
+  - `src/store/interaction.ts` (Mode + 'erase'; `eraserWorld` field; onDown/onMove/onUp erase handling; `eraseAt` helper with bounds+segment checks for freehand, hitTestPoint for others)
+  - `src/canvas/elementRenderer.ts` (`drawEraserCursor`: semi-transparent circle, 12px screen-constant radius)
+  - `src/canvas/index.ts` (barrel exports `drawEraserCursor`)
+  - `src/App.tsx` (imports `drawEraserCursor`, renders when `controller.eraserWorld` is set)
+- **Learnings for future iterations:**
+  - The `eraseAt` method collects matching element IDs first, then deletes in a second pass — this avoids mutating the snapshot Map while iterating it.
+  - `distToSegment` was already defined in hitTest.ts (used for line/arrow hit-testing and freehand hitTestPoint). Exporting it avoided duplicating the segment-distance math.
+  - The eraser radius is `12 / zoom` (12 screen px → world units), matching the pattern of all screen-constant sizes in the codebase (handles: 8/zoom, hit tolerance: 6/zoom).
+  - Freehand eraser uses a two-phase check: (1) quick bounds intersection with expanded bbox, (2) per-segment distance check. This avoids expensive segment iteration for strokes far from the eraser.
+  - The eraser cursor is only drawn during active interaction (mouse held down), not on hover. For MVP, this is sufficient — the user sees the circle appear when they press.
+  - Adding `'erase'` to the `Mode` union follows the same pattern as `'draw'`/`'select'`/`'move'`/`'resize'` — each interaction type gets its own mode value, with cleanup in onUp resetting all state fields.
+---

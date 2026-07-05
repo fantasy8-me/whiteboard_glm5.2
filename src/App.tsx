@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CanvasEngine } from './canvas/engine'
 import {
   drawElement,
+  drawEraserCursor,
   drawHandles,
   drawMarquee,
   drawRemoteCursor,
@@ -109,6 +110,7 @@ function App() {
         }
         if (controller.preview) drawElement(ctx, controller.preview, vp.zoom)
         if (controller.marquee) drawMarquee(ctx, controller.marquee, vp.zoom)
+        if (controller.eraserWorld) drawEraserCursor(ctx, controller.eraserWorld, vp.zoom)
         // Remote collaborators' cursors
         const remotes = getRemoteCursors(awareness, awareness.clientID)
         remotes.forEach((c) => drawRemoteCursor(ctx, c, vp.zoom))

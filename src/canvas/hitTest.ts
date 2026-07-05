@@ -112,7 +112,7 @@ export function intersectsRect(el: WhiteboardElement, r: WorldRect): boolean {
   )
 }
 
-function distToSegment(p: WorldPoint, a: WorldPoint, b: WorldPoint): number {
+export function distToSegment(p: WorldPoint, a: WorldPoint, b: WorldPoint): number {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const len2 = dx * dx + dy * dy

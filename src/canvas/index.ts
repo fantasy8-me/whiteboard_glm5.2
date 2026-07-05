@@ -2,6 +2,7 @@
 // the requestAnimationFrame render loop, and element drawing.
 export { CanvasEngine, type WorldRenderer } from './engine'
 export { simplifyPoints } from './simplify'
+export { drawEraserCursor } from './elementRenderer'
 export {
   createViewport,
   screenToWorld,

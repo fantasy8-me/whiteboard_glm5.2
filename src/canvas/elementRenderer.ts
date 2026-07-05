@@ -229,6 +229,25 @@ export function drawHandles(
   }
 }
 
+/** Draw the eraser cursor as a visible circle at the given world position. */
+export function drawEraserCursor(
+  ctx: CanvasRenderingContext2D,
+  world: { x: number; y: number },
+  zoom: number,
+): void {
+  const radius = 12 / zoom // ~12 screen pixels, converted to world units
+  ctx.save()
+  ctx.lineWidth = 1.5 / zoom
+  ctx.strokeStyle = '#1e1e1e'
+  ctx.fillStyle = 'rgba(0,0,0,0.08)'
+  ctx.setLineDash([])
+  ctx.beginPath()
+  ctx.arc(world.x, world.y, radius, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.restore()
+}
+
 /** Draw a remote collaborator's cursor: colored dot + name label. */
 export function drawRemoteCursor(
   ctx: CanvasRenderingContext2D,

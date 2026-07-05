@@ -5,6 +5,9 @@ import {
   type HandleId,
 } from '../canvas/handles'
 import {
+  distToSegment,
+  elementBounds,
+  hitTestPoint,
   hitTestTopmost,
   intersectsRect,
   type WorldRect,
@@ -33,7 +36,7 @@ const DRAW_TOOLS: Tool[] = [...SHAPE_TOOLS, ...LINE_TOOLS]
 const HIGHLIGHTER_STROKE_WIDTH = 20
 const HIGHLIGHTER_OPACITY = 0.3
 
-type Mode = 'draw' | 'select' | 'move' | 'resize' | null
+type Mode = 'draw' | 'select' | 'move' | 'resize' | 'erase' | null
 
 /**
  * Unified left-button interaction:
@@ -54,6 +57,9 @@ export class InteractionController implements PointerInteraction {
   // freehand drawing state — accumulated points during a stroke
   private freehandPoints: number[] = []
   private freehandTool: 'freehand' | 'highlighter' | null = null
+
+  // eraser cursor world position (visible circle during erase gesture)
+  eraserWorld: Point | null = null
 
   preview: WhiteboardElement | null = null
   marquee: WorldRect | null = null
@@ -83,6 +89,11 @@ export class InteractionController implements PointerInteraction {
       this.freehandTool = tool
       this.freehandPoints = [world.x, world.y]
       this.preview = this.makeFreehandPreview()
+      this.engine.markDirty()
+    } else if (tool === 'eraser') {
+      this.mode = 'erase'
+      this.eraserWorld = world
+      this.eraseAt(world)
       this.engine.markDirty()
     } else if (DRAW_TOOLS.includes(tool)) {
       this.mode = 'draw'
@@ -119,6 +130,11 @@ export class InteractionController implements PointerInteraction {
         break
       case 'resize':
         this.applyResize(world)
+        this.engine.markDirty()
+        break
+      case 'erase':
+        this.eraserWorld = world
+        this.eraseAt(world)
         this.engine.markDirty()
         break
     }
@@ -158,6 +174,9 @@ export class InteractionController implements PointerInteraction {
       case 'resize':
         // already written live to the doc; nothing to finalize
         break
+      case 'erase':
+        // elements already deleted during onMove; nothing to finalize
+        break
     }
 
     this.start = null
@@ -166,6 +185,7 @@ export class InteractionController implements PointerInteraction {
     this.preview = null
     this.freehandPoints = []
     this.freehandTool = null
+    this.eraserWorld = null
     this.originals.clear()
     this.activeHandle = null
     this.engine.markDirty()
@@ -232,6 +252,42 @@ export class InteractionController implements PointerInteraction {
 
   private tolerance(): number {
     return 6 / this.engine.getViewport().zoom
+  }
+
+  private eraseAt(world: Point): void {
+    const tolerance = this.tolerance()
+    const eraserRadius = 12 / this.engine.getViewport().zoom
+    // Collect matching ids first, then delete — avoids mutating while iterating.
+    const toDelete: string[] = []
+    this.doc.snapshot().forEach((el) => {
+      if (el.type === 'freehand') {
+        // Quick reject: eraser circle does not intersect expanded bounds.
+        const b = elementBounds(el)
+        if (
+          world.x < b.x - eraserRadius ||
+          world.x > b.x + b.width + eraserRadius ||
+          world.y < b.y - eraserRadius ||
+          world.y > b.y + b.height + eraserRadius
+        ) {
+          return
+        }
+        // Check each segment: distance from eraser center to segment.
+        const pts = el.points
+        for (let i = 0; i < pts.length - 2; i += 2) {
+          const a = { x: pts[i], y: pts[i + 1] }
+          const b = { x: pts[i + 2], y: pts[i + 3] }
+          if (distToSegment(world, a, b) < eraserRadius + tolerance) {
+            toDelete.push(el.id)
+            return
+          }
+        }
+      } else {
+        if (hitTestPoint(el, world, tolerance)) {
+          toDelete.push(el.id)
+        }
+      }
+    })
+    toDelete.forEach((id) => this.doc.remove(id))
   }
 
   private isSignificant(el: WhiteboardElement): boolean {

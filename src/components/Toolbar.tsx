@@ -18,6 +18,7 @@ const TOOLS: ToolDef[] = [
   { tool: 'text', label: '文本', icon: 'T', shortcut: 't' },
   { tool: 'freehand', label: '画笔', icon: '✏', shortcut: 'p' },
   { tool: 'highlighter', label: '荧光笔', icon: '🖍', shortcut: 'h' },
+  { tool: 'eraser', label: '橡皮擦', icon: '⌫', shortcut: 'e' },
 ]
 
 export function Toolbar() {
