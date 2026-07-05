@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useRef, useSyncExternalStore } from 'react'
 import type { UndoManagerPair } from '../collab/undoManager'
 
 /**
@@ -57,8 +57,18 @@ export const undoStore = new UndoStore()
 
 /** React hook returning undo/redo availability state. */
 export function useUndoState(): { canUndo: boolean; canRedo: boolean } {
-  return useSyncExternalStore(undoStore.subscribe, () => ({
-    canUndo: undoStore.canUndo,
-    canRedo: undoStore.canRedo,
-  }))
+  // Cache the snapshot so useSyncExternalStore sees the same reference
+  // when the values haven't changed (prevents infinite re-render loop).
+  const cachedRef = useRef<{ canUndo: boolean; canRedo: boolean } | null>(null)
+  return useSyncExternalStore(undoStore.subscribe, () => {
+    const canUndo = undoStore.canUndo
+    const canRedo = undoStore.canRedo
+    const prev = cachedRef.current
+    if (prev && prev.canUndo === canUndo && prev.canRedo === canRedo) {
+      return prev
+    }
+    const next = { canUndo, canRedo }
+    cachedRef.current = next
+    return next
+  })
 }

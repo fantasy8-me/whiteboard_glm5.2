@@ -55,7 +55,7 @@ export class WhiteboardDoc {
       const ymap = new Y.Map<unknown>()
       writeElementToYMap(el, ymap)
       this.elements.set(el.id, ymap)
-    })
+    }, this.ydoc.clientID)
   }
 
   /** Partially update an existing element's fields. */
@@ -66,14 +66,14 @@ export class WhiteboardDoc {
       for (const [key, value] of Object.entries(patch)) {
         if (value !== undefined) ymap.set(key, value)
       }
-    })
+    }, this.ydoc.clientID)
   }
 
   /** Remove an element by id. Wrapped in transact so UndoManager captures it. */
   remove(id: string): void {
     this.ydoc.transact(() => {
       this.elements.delete(id)
-    })
+    }, this.ydoc.clientID)
   }
 
   /** Seed a visible test element to prove the render pipeline is connected. */

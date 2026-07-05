@@ -48,7 +48,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": ""
     },
     {
@@ -63,8 +63,8 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 4,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Fixed 3 bugs: (1) Added Enter key to commit text, (2) Fixed useSyncExternalStore getSnapshot infinite loop (needed cached reference), (3) Fixed UndoManager trackedOrigins — ydoc.transact() must pass clientID as origin for localUndoManager to capture operations. Verified end-to-end via Playwright."
     }
   ]
 }

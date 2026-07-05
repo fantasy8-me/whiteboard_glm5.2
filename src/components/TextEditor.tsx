@@ -65,6 +65,10 @@ export function TextEditor({ engineRef, docRef }: Props) {
         if (e.key === 'Escape') {
           e.preventDefault()
           finish()
+        } else if (e.key === 'Enter' && !e.shiftKey) {
+          // Enter commits the text (Shift+Enter inserts a newline).
+          e.preventDefault()
+          finish()
         }
         // Stop engine-level shortcuts (tool keys) from firing while typing.
         e.stopPropagation()

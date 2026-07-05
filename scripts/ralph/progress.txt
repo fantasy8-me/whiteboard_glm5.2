@@ -15,6 +15,7 @@ Started: Sun Jul  5 18:18:48 CST 2026
 - `remove()` must wrap in `ydoc.transact()` — without it, deletions won't be captured by UndoManager.
 - Text editing writes through `doc.update()` which already uses `transact` — so text commits are automatically captured by UndoManager without changes.
 - `canUndo()`/`canRedo()` check `localUm.undoStack.length > 0` — Yjs UndoManager doesn't expose these as built-in methods.
+- Store bridge pattern: when a React component (e.g. Toolbar) needs to read/write state managed by an imperative object created in the async bootstrap IIFE (e.g. UndoManagerPair), create a store class (get/set/subscribe/emit + useSyncExternalStore hook). Wire `store.setX(obj)` after creation and `store.setX(null)` in cleanup. This avoids stale-props issues since components render before the async IIFE completes.
 
 ## 2026-07-05 18:30 CST - US-002
 - What was implemented: Keyboard shortcuts for undo/redo — Ctrl+Z/Cmd+Z (undo), Ctrl+Shift+Z/Cmd+Shift+Z (redo), Ctrl+Y/Cmd+Y (redo), Ctrl+Alt+Z/Cmd+Alt+Z (global undo), Ctrl+Alt+Shift+Z/Cmd+Alt+Shift+Z (global redo). Also created the UndoManagerPair module (US-001 prerequisite) and fixed WhiteboardDoc.remove() to wrap in transact().
@@ -29,4 +30,32 @@ Started: Sun Jul  5 18:18:48 CST 2026
   - Variables declared inside the async IIFE (`void (async () => { ... })()`) are NOT in scope in the useEffect cleanup. Use refs (useRef) to bridge the gap — e.g., `undoRef.current?.destroy()`.
   - The UndoManager must be created BEFORE `seedTestElement()` so seed data enters the undo stacks.
   - Two Y.UndoManager instances on the same Y.Map scope work fine — one with `trackedOrigins` for local-only, one without for global.
+---
+
+## 2026-07-05 18:45 CST - US-003
+- What was implemented: Added undo (↩) and redo (↪) buttons to the top toolbar with dynamic disabled state. Created an UndoStore (following the existing store pattern) to bridge the async-created UndoManagerPair with React components. Buttons are visually disabled (grey, pointer-events:none) when the undo/redo stack is empty, and reactively update on every stack change.
+- Files changed:
+  - src/store/undo.ts (new: UndoStore class + useUndoState hook, follows toolStore/selectionStore pattern)
+  - src/store/index.ts (barrel: export undoStore + useUndoState)
+  - src/components/Toolbar.tsx (added undo/redo buttons with separator before tool buttons)
+  - src/App.tsx (wire undoStore.setUndoManager after creating undoPair; clear in cleanup)
+- **Learnings for future iterations:**
+  - The store pattern (class with get/set/subscribe/emit + useSyncExternalStore hook) works well for bridging imperative objects (created in async IIFE) with React components. Reuse this pattern whenever new React components need to read/write state managed by canvas/collab objects.
+  - When adding toolbar buttons that depend on async-created state, use a store instead of props — the Toolbar is rendered before the async IIFE completes, so props would be stale until a re-render.
+  - The `undoStore` pattern is general enough to be reused for any async-created service that needs React reactivity.
+  - `ydoc.transact()` MUST pass the clientID as origin when using UndoManager with `trackedOrigins`. Without an explicit origin, the origin defaults to `null`, which won't match any trackedOrigins filter. Always use `this.ydoc.transact(() => {...}, this.ydoc.clientID)` in WhiteboardDoc.
+  - `useSyncExternalStore` getSnapshot must return the SAME reference when values haven't changed (Object.is comparison). A new object `{ a, b }` every call causes infinite re-render. Cache with useRef and only return a new object when values actually differ.
+---
+
+## 2026-07-05 19:15 CST - US-004
+- What was implemented: Verified and fixed text editing undo/redo integration. All text commit paths (Enter, Escape, blur) are now correctly captured by UndoManager. End-to-end: create text → edit → undo → text reverts. Three bugs were discovered and fixed during verification.
+- Files changed:
+  - src/components/TextEditor.tsx (added Enter key to commit text — Enter commits, Shift+Enter inserts newline)
+  - src/store/undo.ts (fixed useSyncExternalStore getSnapshot returning new object every call — infinite re-render loop; now caches with useRef)
+  - src/collab/yjsDoc.ts (fixed all ydoc.transact() calls to pass clientID as origin — without this, localUndoManager's trackedOrigins filter never matched and NO operations were captured)
+- **Learnings for future iterations:**
+  - Three bugs discovered during verification: (1) Enter key wasn't committing text (only Escape and blur did), (2) useSyncExternalStore getSnapshot created new object every call → infinite loop, (3) ydoc.transact() didn't pass origin → UndoManager trackedOrigins never matched → undo stacks always empty.
+  - The `page.keyboard.press('Control+z')` shortcut didn't work in headless Playwright (both Control and Meta failed), but clicking the toolbar undo button works reliably for e2e testing.
+  - After undo, any new operation (including re-opening textarea and pressing Escape to close it) clears the redo stack — this is correct standard behavior, but means e2e tests must sequence undo/redo carefully.
+  - The `doc.get(id)` snapshot-returning method creates a new object each call — safe for reading but don't rely on reference identity.
 ---
