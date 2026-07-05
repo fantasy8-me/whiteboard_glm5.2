@@ -105,3 +105,15 @@
   - The eraser cursor is only drawn during active interaction (mouse held down), not on hover. For MVP, this is sufficient — the user sees the circle appear when they press.
   - Adding `'erase'` to the `Mode` union follows the same pattern as `'draw'`/`'select'`/`'move'`/`'resize'` — each interaction type gets its own mode value, with cleanup in onUp resetting all state fields.
 ---
+
+## 2026-07-05 - US-006
+- What was implemented: Freehand element resize — implemented `resizePatch` for freehand elements in handles.ts. All 8 resize handles now work: dragging any handle scales the points array from the old bounding box to the new one using proportional coordinate mapping, and strokeWidth scales by the average of the width and height scale factors. All other US-006 requirements (hitTestPoint, elementBounds, translatePatch/move, selection, deletion) were already functional from US-001's groundwork — they worked generically without needing type-specific changes.
+- Files changed:
+  - `src/canvas/handles.ts` (resizePatch freehand implementation: bbox recomputation, proportional point scaling, strokeWidth scaling)
+- **Learnings for future iterations:**
+  - Freehand resize maps points from old bbox to new bbox using `nx + ((v - x) / w) * nw` for x and `ny + ((v - y) / h) * nh` for y. This transforms each point proportionally within the bounding rectangle — simple but effective.
+  - StrokeWidth scaling uses `(nw/w + nh/h) / 2` (average scale) to stay proportional to the overall size change without being tied to just one axis.
+  - US-001's thorough prep work paid off: hitTestPoint, elementBounds, translatePatch, getHandles, and the generic selection/move/delete machinery all worked for freehand without any US-006 changes. Only `resizePatch` needed the actual implementation.
+  - The `as Partial<WhiteboardElement>` cast is needed because the returned object `{ points, strokeWidth }` is assignable to `Partial<FreehandElement>` but TypeScript's distributive Partial<WhiteboardElement> union doesn't narrow automatically from the return expression.
+  - All 6 user stories in this PRD branch are now complete. The freehand-drawing feature set (pen/highlighter/eraser tools + full element lifecycle) is done.
+---

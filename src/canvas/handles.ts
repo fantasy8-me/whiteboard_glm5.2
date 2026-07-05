@@ -70,8 +70,37 @@ export function resizePatch(
     return {}
   }
   if (original.type === 'freehand') {
-    // US-006 will implement freehand resize
-    return {}
+    const b = elementBounds(original)
+    const { x, y, width: w, height: h } = b
+    if (w === 0 || h === 0) return {}
+    const right = x + w
+    const bottom = y + h
+    let nx = x
+    let ny = y
+    let nright = right
+    let nbottom = bottom
+    if (handle.includes('w')) nx = world.x
+    if (handle.includes('e')) nright = world.x
+    if (handle.includes('n')) ny = world.y
+    if (handle.includes('s')) nbottom = world.y
+    if (nright <= nx) nright = nx + 1
+    if (nbottom <= ny) nbottom = ny + 1
+    const nw = nright - nx
+    const nh = nbottom - ny
+    // Scale all points from old bbox to new bbox.
+    const scaledPoints = original.points.map((v, i) => {
+      if (i % 2 === 0) {
+        return nx + ((v - x) / w) * nw
+      } else {
+        return ny + ((v - y) / h) * nh
+      }
+    })
+    // Scale strokeWidth proportionally to the geometry change.
+    const swScale = (nw / w + nh / h) / 2
+    return {
+      points: scaledPoints,
+      strokeWidth: original.strokeWidth * swScale,
+    } as Partial<WhiteboardElement>
   }
   const { x, y, width: w, height: h } = original
   const right = x + w
