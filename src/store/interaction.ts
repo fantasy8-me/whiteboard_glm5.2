@@ -14,6 +14,7 @@ import {
   DEFAULT_STROKE,
   DEFAULT_STROKE_WIDTH,
   genId,
+  type FreehandElement,
   type LineElement,
   type ShapeElement,
   type WhiteboardElement,
@@ -46,6 +47,9 @@ export class InteractionController implements PointerInteraction {
   private originals = new Map<string, WhiteboardElement>()
   private activeHandle: HandleId | null = null
 
+  // freehand drawing state — accumulated points during a stroke
+  private freehandPoints: number[] = []
+
   preview: WhiteboardElement | null = null
   marquee: WorldRect | null = null
 
@@ -69,6 +73,11 @@ export class InteractionController implements PointerInteraction {
       selectionStore.set([id])
       editingStore.set(id, true)
       this.mode = null
+    } else if (tool === 'freehand') {
+      this.mode = 'draw'
+      this.freehandPoints = [world.x, world.y]
+      this.preview = this.makeFreehandPreview()
+      this.engine.markDirty()
     } else if (DRAW_TOOLS.includes(tool)) {
       this.mode = 'draw'
       this.preview = this.makeElement(tool, world, world)
@@ -84,7 +93,12 @@ export class InteractionController implements PointerInteraction {
 
     switch (this.mode) {
       case 'draw':
-        this.preview = this.makeElement(toolStore.get(), this.start, world)
+        if (toolStore.get() === 'freehand') {
+          this.freehandPoints.push(world.x, world.y)
+          this.preview = this.makeFreehandPreview()
+        } else {
+          this.preview = this.makeElement(toolStore.get(), this.start, world)
+        }
         this.engine.markDirty()
         break
       case 'select':
@@ -108,10 +122,18 @@ export class InteractionController implements PointerInteraction {
     switch (this.mode) {
       case 'draw': {
         const tool = toolStore.get()
-        const el = this.makeElement(tool, this.start ?? world, world)
-        if (this.isSignificant(el)) {
-          this.doc.add(el)
-          toolStore.set('select')
+        if (tool === 'freehand') {
+          const el = this.makeFreehandPreview()
+          if (this.isSignificant(el)) {
+            this.doc.add(el)
+          }
+          // Keep the freehand tool active so the user can draw another stroke.
+        } else {
+          const el = this.makeElement(tool, this.start ?? world, world)
+          if (this.isSignificant(el)) {
+            this.doc.add(el)
+            toolStore.set('select')
+          }
         }
         break
       }
@@ -136,6 +158,7 @@ export class InteractionController implements PointerInteraction {
     this.mode = null
     this.marquee = null
     this.preview = null
+    this.freehandPoints = []
     this.originals.clear()
     this.activeHandle = null
     this.engine.markDirty()
@@ -242,6 +265,17 @@ export class InteractionController implements PointerInteraction {
       strokeWidth: DEFAULT_STROKE_WIDTH,
     }
     return line
+  }
+
+  private makeFreehandPreview(): FreehandElement {
+    return {
+      id: this.preview?.id ?? genId(),
+      type: 'freehand',
+      strokeColor: DEFAULT_STROKE,
+      strokeWidth: DEFAULT_STROKE_WIDTH,
+      opacity: 1,
+      points: [...this.freehandPoints],
+    }
   }
 }
 

@@ -11,6 +11,7 @@ export type Tool =
   | 'line'
   | 'arrow'
   | 'text'
+  | 'freehand'
 
 class ToolStore {
   private tool: Tool = 'select'

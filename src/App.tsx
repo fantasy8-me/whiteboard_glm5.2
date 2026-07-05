@@ -144,6 +144,22 @@ function App() {
     }
     canvas.addEventListener('dblclick', onDblClick)
 
+    // Esc switches back to the select tool.
+    const onEscape = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.isContentEditable ||
+          target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA')
+      ) {
+        return
+      }
+      if (e.key !== 'Escape') return
+      toolStore.set('select')
+    }
+    window.addEventListener('keydown', onEscape)
+
     // Delete selected elements on Delete / Backspace.
     const onDelete = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
@@ -168,6 +184,7 @@ function App() {
     return () => {
       destroyed = true
       canvas.removeEventListener('dblclick', onDblClick)
+      window.removeEventListener('keydown', onEscape)
       window.removeEventListener('keydown', onDelete)
       unsub?.()
       unsubSel?.()
