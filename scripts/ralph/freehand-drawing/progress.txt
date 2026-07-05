@@ -1,0 +1,48 @@
+## Codebase Patterns
+- Stack: Vite 6 + React 18 + TypeScript (strict). dev: `npm run dev`; typecheck: `npm run typecheck` (== `tsc --noEmit -p tsconfig.app.json`); lint: `npm run lint`; authoritative build: `npm run build` (tsc -b). NOTE: bare `tsc --noEmit` is a no-op here.
+- Branch workflow: work on `ralph/freehand-drawing` (created from `main`). One story per iteration, one commit per story: `feat: [Story ID] - [Story Title]`.
+- Directory layout (required by PRD): `src/components` (React UI), `src/canvas` (rendering engine / viewport), `src/collab` (Yjs + websocket + indexeddb), `src/store` (app state). Each dir has an `index.ts` barrel — keep them updated as modules are added.
+- Full-screen canvas: `index.css` zeroes margins on html/body/#root and sets 100vw/100vh with `overflow:hidden`. App renders a single full-viewport `<canvas>`.
+- devicePixelRatio handling: size the canvas backing store to `innerWidth*dpr`/`innerHeight*dpr`, set CSS size to innerWidth/innerHeight, and `ctx.setTransform(dpr,0,0,dpr,0,0)` so all drawing uses CSS pixels.
+- Narrowing WhiteboardElement: prefer `'x1' in el` to detect line/arrow; the `type` field is a multi-literal union so `===` guards are unreliable. For 'freehand' which is a single literal, `===` works fine.
+- `Partial<WhiteboardElement>` distributes to a union of `Partial<each member>`; you cannot assign a member-unique field (e.g. `fontSize`) onto it. Build such patches as `Record<string, number>` then `as Partial<WhiteboardElement>`.
+- macOS note: `timeout` is NOT available (use `gtimeout` or background+sleep+kill). Keep this in mind when smoke-testing the dev server.
+- Transform model: `screen = world*zoom + offset`. Render applies `ctx.translate(offset).scale(zoom)` AFTER the DPR scale, so world renderers draw in world units. Hit-testing must go screen->world via `screenToWorld`.
+- CanvasEngine exposes `setWorldRenderer(fn)` — US-003+ register element/selection/cursor drawing here; the engine handles viewport+grid+dpr. Don't add a second render loop.
+- `engine.markDirty()` triggers a redraw next frame; call it after any viewport or data change. The loop skips work entirely when not dirty.
+- Pan triggers on space-hold / middle-mouse only. Left-drag goes to the registered PointerInteraction via the InteractionController.
+- WhiteboardDoc is the mutation boundary: ALL element add/update/remove must go through `doc.add/update/remove` (which wrap Y.Map ops in a transact) so persistence + collab stay in sync. Never poke `doc.elements` directly from UI code.
+- `doc.subscribe(cb)` uses `elements.observeDeep` — one callback fires for any nested field change. Wire cb to `engine.markDirty()`.
+- Renderer reads via `doc.snapshot()` each frame (iterates Y.Map). Fine for MVP element counts; revisit if perf matters.
+- DO NOT use `Extract<WhiteboardElement,{type:'line'}>` to type helper params — LineElement.type is `'line'|'arrow'` (a union), so Extract by a single literal yields `never`. Import the concrete element types directly.
+- Map.values() returns a MapIterator with NO array methods (no .filter/.map). Always `Array.from(map.values())` first.
+- Captured `let` vars aren't narrowed inside nested arrow closures (TS widens them back). Alias to a `const` after the null guard.
+- Selection + tool stores are external stores; App subscribes them to `engine.markDirty()` so any selection/tool change redraws. New interactive state stores should follow the same pattern.
+- Hit-test tolerance = `6 / zoom` (screen px -> world) so hit areas stay visually constant.
+- Move/resize capture original geometry at pointer-down (`originals` Map) and recompute from `start`+delta on each move — NOT incremental — so floating drift doesn't accumulate. Apply via `doc.update(id, patch)` which writes through Yjs (syncs to collab/persistence).
+- Color store (`colorStore`) holds current stroke/fill colors. New tools should read `colorStore.getStroke()` for stroke color.
+- InteractionController modes: `'draw' | 'select' | 'move' | 'resize' | null`. New freehand/eraser tools add modes, not replacement controllers.
+- Draw tools currently auto-switch to 'select' after draw. Pen/highlighter/eraser should NOT auto-switch — users draw multiple strokes in sequence. Esc key switches to select.
+- Resize clamps width/height to >=1 (no flip) for MVP simplicity.
+- RDP simplification: `simplifyPoints(points: number[], epsilon: number): number[]` — called at render time only, raw points always preserved in Yjs for CRDT integrity.
+- Epsilon formula: `1.5 / zoom`. At 1x zoom, 1.5 world units of deviation tolerated; at 10x zoom, 0.15 world units. Keeps visual smoothness consistent across zoom levels.
+- Freehand bounds must be computed dynamically from points (min/max x, y) rather than stored — used by elementBounds(), selection boxes, handles, marquee intersection, and eraser hit-testing.
+- Render order for highlighter support: sort snapshot — freehand with opacity<1 (highlighters) first, then all other elements, then opaque freehand last. Or use `globalCompositeOperation='multiply'` for natural highlighter look (start with simple sort).
+- Eraser radius: `12 / zoom` world units. Performance: iterating all elements per pointer-move is fine for MVP element counts (< 200).
+
+## 2026-07-05 - US-001
+- What was implemented: Added FreehandElement type to the data model — new ElementType 'freehand', FreehandElement interface (id, type, strokeColor, strokeWidth, opacity, points: number[]), added to WhiteboardElement union. Updated ymapToElement() to read freehand from Y.Map (Y.Array for points), writeElementToYMap to store points as Y.Array. Added type narrowing for freehand in all existing canvas/store modules: elementBounds (compute from points min/max), hitTestPoint (point-to-polyline distance), elementRenderer (drawFreehand stub), handles (resizePatch guard), interaction (isSignificant + translatePatch).
+- Files changed:
+  - src/collab/elements.ts (ElementType + 'freehand', FreehandElement interface, ElementField + points/opacity, WhiteboardElement union)
+  - src/collab/yjsDoc.ts (ymapToElement freehand branch: reads Y.Array<number> points; writeElementToYMap: wraps points in Y.Array)
+  - src/canvas/elementRenderer.ts (drawFreehand stub: polyline from points; fillColor='transparent' for freehand)
+  - src/canvas/hitTest.ts (elementBounds: freehand bounds from points min/max; hitTestPoint: point-to-polyline-segment distance check)
+  - src/canvas/handles.ts (resizePatch: freehand guard returns {} — US-006 will implement)
+  - src/store/interaction.ts (isSignificant: freehand >= 4 points; translatePatch: offset all points by dx/dy)
+- **Learnings for future iterations:**
+  - Points are stored as Y.Array<number> in the Y.Map (not plain array) — writeElementToYMap wraps `new Y.Array(); ya.insert(0, value)`, ymapToElement reads `ypoints.toArray()`. Yjs rejects plain arrays as map values.
+  - FreehandElement does NOT extend BaseElement (no fillColor) — it's a standalone interface. This required updating every module that narrows WhiteboardElement to handle the 'freehand' case.
+  - Freehand's geometry is purely in points[]; bounds are computed dynamically at render/hit-test time, not stored.
+  - translatePatch for freehand offsets all points by dx/dy using map with index parity check (i % 2 === 0 → x, else → y).
+---
+

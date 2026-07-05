@@ -24,6 +24,18 @@ export function elementBounds(el: WhiteboardElement): WorldRect {
       height: Math.abs(el.y2 - el.y1),
     }
   }
+  if (el.type === 'freehand') {
+    const pts = el.points
+    if (pts.length < 2) return { x: 0, y: 0, width: 0, height: 0 }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (let i = 0; i < pts.length; i += 2) {
+      minX = Math.min(minX, pts[i])
+      minY = Math.min(minY, pts[i + 1])
+      maxX = Math.max(maxX, pts[i])
+      maxY = Math.max(maxY, pts[i + 1])
+    }
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+  }
   return { x: el.x, y: el.y, width: el.width, height: el.height }
 }
 
@@ -56,6 +68,17 @@ export function hitTestPoint(
     const ry = el.height / 2
     if (rx === 0 || ry === 0) return false
     return Math.abs(p.x - cx) / rx + Math.abs(p.y - cy) / ry <= 1
+  }
+  if (el.type === 'freehand') {
+    const pts = el.points
+    if (pts.length < 2) return false
+    const tol = tolerance + el.strokeWidth / 2
+    for (let i = 0; i < pts.length - 2; i += 2) {
+      const a = { x: pts[i], y: pts[i + 1] }
+      const b = { x: pts[i + 2], y: pts[i + 3] }
+      if (distToSegment(p, a, b) <= tol) return true
+    }
+    return false
   }
   // rectangle / text: bbox (with tolerance)
   return (

@@ -1,4 +1,5 @@
 import type {
+  FreehandElement,
   LineElement,
   ShapeElement,
   TextElement,
@@ -20,7 +21,7 @@ export function drawElement(
   ctx.save()
   ctx.lineWidth = el.strokeWidth
   ctx.strokeStyle = el.strokeColor
-  ctx.fillStyle = el.fillColor
+  ctx.fillStyle = el.type === 'freehand' ? 'transparent' : el.fillColor
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
 
@@ -42,6 +43,9 @@ export function drawElement(
       break
     case 'text':
       drawText(ctx, el)
+      break
+    case 'freehand':
+      drawFreehand(ctx, el)
       break
   }
   ctx.restore()
@@ -142,6 +146,20 @@ function drawText(
   lines.forEach((line, i) => {
     ctx.fillText(line, el.x, el.y + i * el.fontSize * 1.2)
   })
+}
+
+function drawFreehand(
+  ctx: CanvasRenderingContext2D,
+  el: FreehandElement,
+): void {
+  const pts = el.points
+  if (pts.length < 2) return
+  ctx.beginPath()
+  ctx.moveTo(pts[0], pts[1])
+  for (let i = 2; i < pts.length; i += 2) {
+    ctx.lineTo(pts[i], pts[i + 1])
+  }
+  ctx.stroke()
 }
 
 /**

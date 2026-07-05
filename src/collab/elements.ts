@@ -12,6 +12,7 @@ export type ElementType =
   | 'line'
   | 'arrow'
   | 'text'
+  | 'freehand'
 
 export interface BaseElement {
   id: string
@@ -47,7 +48,16 @@ export interface TextElement extends BaseElement {
   fontSize: number
 }
 
-export type WhiteboardElement = ShapeElement | LineElement | TextElement
+export interface FreehandElement {
+  id: string
+  type: 'freehand'
+  strokeColor: string
+  strokeWidth: number
+  opacity: number
+  points: number[]
+}
+
+export type WhiteboardElement = ShapeElement | LineElement | TextElement | FreehandElement
 
 export const DEFAULT_STROKE = '#1e1e1e'
 export const DEFAULT_FILL = 'transparent'
@@ -78,3 +88,5 @@ export type ElementField =
   | 'strokeColor'
   | 'fillColor'
   | 'strokeWidth'
+  | 'points'
+  | 'opacity'

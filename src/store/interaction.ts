@@ -208,6 +208,9 @@ export class InteractionController implements PointerInteraction {
     if ('x1' in el) {
       return Math.hypot(el.x2 - el.x1, el.y2 - el.y1) >= 2
     }
+    if (el.type === 'freehand') {
+      return el.points.length >= 4 // at least 2 points
+    }
     return el.width >= 2 && el.height >= 2
   }
 
@@ -249,6 +252,9 @@ function translatePatch(
 ): Partial<WhiteboardElement> {
   if ('x1' in orig) {
     return { x1: orig.x1 + dx, y1: orig.y1 + dy, x2: orig.x2 + dx, y2: orig.y2 + dy }
+  }
+  if (orig.type === 'freehand') {
+    return { points: orig.points.map((v, i) => v + (i % 2 === 0 ? dx : dy)) }
   }
   return { x: orig.x + dx, y: orig.y + dy }
 }

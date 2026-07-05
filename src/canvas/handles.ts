@@ -69,6 +69,10 @@ export function resizePatch(
     if (handle === 'p2') return { x2: world.x, y2: world.y }
     return {}
   }
+  if (original.type === 'freehand') {
+    // US-006 will implement freehand resize
+    return {}
+  }
   const { x, y, width: w, height: h } = original
   const right = x + w
   const bottom = y + h

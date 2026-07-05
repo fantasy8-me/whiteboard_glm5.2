@@ -102,6 +102,18 @@ function ymapToElement(ymap: Y.Map<unknown>): WhiteboardElement {
     fillColor: get<string>('fillColor'),
     strokeWidth: get<number>('strokeWidth'),
   }
+  if (type === 'freehand') {
+    const yPoints = get<Y.Array<number>>('points')
+    const points: number[] = yPoints ? yPoints.toArray() : []
+    return {
+      id: get<string>('id'),
+      type,
+      strokeColor: get<string>('strokeColor'),
+      strokeWidth: get<number>('strokeWidth'),
+      opacity: get<number>('opacity') ?? 1,
+      points,
+    }
+  }
   if (type === 'line' || type === 'arrow') {
     return {
       ...base,
@@ -136,6 +148,12 @@ function ymapToElement(ymap: Y.Map<unknown>): WhiteboardElement {
 
 function writeElementToYMap(el: WhiteboardElement, ymap: Y.Map<unknown>): void {
   for (const [key, value] of Object.entries(el)) {
-    ymap.set(key, value)
+    if (key === 'points' && Array.isArray(value)) {
+      const ya = new Y.Array<number>()
+      ya.insert(0, value as number[])
+      ymap.set(key, ya)
+    } else {
+      ymap.set(key, value)
+    }
   }
 }
